@@ -85,7 +85,6 @@ const groupSum = (m, g) => items(g).reduce((s, i) => s + itemSum(m, i.id), 0);
 const monthSum = m => GROUPS.reduce((s, x) => s + groupSum(m, x.g), 0);
 const yearSum = f => M.reduce((s, _, m) => s + f(m), 0);
 const unpaid = id => M.flatMap((_, m) => entries(m, id)).filter(x => !x.paid);
-const sum = l => l.reduce((s, x) => s + x.a, 0);
 const late = x => !x.paid && x.due && x.due < stamp();
 function addEntry(m, id, a, extra) {
   ((data.e[mk(m)] ||= {})[id] ||= []).push({ id: uid(), a, d: Date.now(), ...extra });
@@ -136,25 +135,8 @@ async function backup() {
   if (await give(`azimut-kopija-${stamp()}.json`, JSON.stringify(data), 'application/json')) { setMeta({ t: Date.now(), dirty: false, snooze: 0 }); render(); }
 }
 
-function debts() {
-  return items('dob').map(i => { const l = unpaid(i.id); return { i, s: sum(l), late: sum(l.filter(late)), due: l.map(x => x.due).filter(Boolean).sort()[0] || '' }; })
-    .filter(x => x.s).sort((a, b) => (a.due || '9').localeCompare(b.due || '9') || b.s - a.s);
-}
-function debtRow() {
-  const l = debts(); if (!l.length) return null;
-  const s = l.reduce((t, x) => t + x.s, 0), k = l.reduce((t, x) => t + x.late, 0);
-  return el('button', { type: 'button', className: 'debt', onclick: openDebts },
-    el('span', {}, 'Duguješ dobavljačima', k ? el('small', {}, `Kasni ${fmt(k)}`) : null), el('b', {}, fmt(s)));
-}
-function openDebts() {
-  const l = debts();
-  open('Duguješ dobavljačima', `Ukupno ${fmt(l.reduce((t, x) => t + x.s, 0))} RSD, svi meseci`, el('div', { className: 'entries' }, ...l.map(x =>
-    el('button', { type: 'button', className: 'debt line-b', onclick: () => { sheet.close(); openSupplier(x.i.id); } },
-      el('span', {}, x.i.n, x.late ? el('small', {}, `Kasni ${fmt(x.late)}`) : x.due ? el('small', { className: 'ok' }, `Rok ${showDate(x.due)}`) : null), el('b', {}, fmt(x.s))))));
-}
-
 function monthView() {
-  return [backupNotice(), chartCard(false), debtRow(), ...groupsView()].filter(Boolean);
+  return [backupNotice(), chartCard(false), ...groupsView()].filter(Boolean);
 }
 function groupsView() {
   return GROUPS.map(G => {
@@ -543,7 +525,7 @@ function setAccount(u) { account = u && { uid: u.uid, email: u.email }; writeJso
 function gate(...body) {
   $('gate').hidden = !body.length; document.body.classList.toggle('gated', !!body.length);
   if (body.length && sheet.open) sheet.close();
-  $('gate').replaceChildren(...(body.length ? [el('div', { className: 'wrap' }, el('img', { src: 'icon-192.png', alt: '', width: 76, height: 76 }), ...body.filter(Boolean))] : []));
+  $('gate').replaceChildren(...(body.length ? [el('div', { className: 'wrap' }, el('img', { src: 'azimut-192.png', alt: '', width: 76, height: 76 }), ...body.filter(Boolean))] : []));
 }
 const LOGIN_ERR = { 'auth/invalid-email': 'Mejl nije dobro upisan.', 'auth/network-request-failed': 'Nema interneta. Proveri vezu i probaj ponovo.',
   'auth/too-many-requests': 'Previše pokušaja. Sačekaj nekoliko minuta.', 'auth/user-disabled': 'Ovaj nalog je isključen.',
