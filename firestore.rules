@@ -1,7 +1,7 @@
 rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
-    // Vlasnik odobrava ostale u aplikaciji: Moj profil → Ko ima pristup.
+    // Vlasnik odobrava ostale u aplikaciji, kad se na početnoj pojavi zahtev.
     function vlasnik() {
       return request.auth != null && request.auth.uid in [
         'OVDE_NALEPI_SVOJ_USER_UID'

@@ -539,7 +539,7 @@ async function noAccess() {
     if (m?.ok) { stopMine?.(); stopMine = null; justIn = false; return connect(u); }
     if (m?.off && account) { setAccount(null); writeJson(KEY, null); writeJson(QUEUE, null); data = fresh(); } // uklonjenoj osobi podaci ne ostaju na telefonu
     gate(el('h1', {}, m?.off ? 'Nemaš pristup' : 'Čeka se odobrenje'), el('p', {}, el('b', {}, u.email)),
-      el('p', {}, m?.off ? 'Vlasnik je uklonio pristup ovom nalogu. Ako je greška, javi mu da te vrati.' : 'Javi vlasniku da u aplikaciji otvori Moj profil → Ko ima pristup i odobri te. Podaci će se ovde otvoriti sami.'),
+      el('p', {}, m?.off ? 'Vlasnik je uklonio pristup ovom nalogu. Ako je greška, javi mu da te vrati.' : 'Javi vlasniku da otvori aplikaciju i odobri te. Podaci će se ovde otvoriti sami.'),
       el('div', { className: 'tools' }, out));
   }, () => {});
 }
@@ -626,7 +626,6 @@ function openProfile() {
         try { await startSync(); await sync.forgot(account.email); info.textContent = `Link za novu lozinku je poslat na ${account.email}. Ako ga nema, pogledaj i neželjenu poštu.`; }
         catch (e) { info.textContent = LOGIN_ERR[e.code] || 'Slanje nije uspelo. Proveri internet i probaj ponovo.'; }
       } }, 'Promeni lozinku'), info,
-      OWN ? '' : el('button', { type: 'button', onclick: openPeople }, asking().length ? `Ko ima pristup (${asking().length} čeka)` : 'Ko ima pristup'),
       el('button', { type: 'button', className: 'danger', onclick: openLogout }, 'Odjavi se')));
 }
 /* ---------- ko ima pristup ---------- */
