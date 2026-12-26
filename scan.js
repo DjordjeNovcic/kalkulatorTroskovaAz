@@ -36,7 +36,7 @@ export function parseText(text) {
   });
   best.sort((x, y) => y.r - x.r || y.a - x.a);
   const amounts = [...new Set([...best.map(x => x.a), ...all.sort((x, y) => y - x)].map(Math.round))].slice(0, 5);
-  let date = null, top = -9;
+  let date = null, due = null, top = -9;
   for (const [i, l] of lines.entries()) {
     let from = 0;
     for (const m of l.matchAll(DATE)) {
@@ -44,10 +44,11 @@ export function parseText(text) {
       const ctx = l.slice(from, m.index).trim() || lines[i - 1] || ''; from = m.index + m[0].length;
       const t = new Date(y, mo - 1, d); if (t.getMonth() !== mo - 1 || t.getDate() !== d || y < 2020 || y > 2040) continue;
       const s = (/datum/.test(ctx) ? 2 : 0) + (/izda|promet|racun|faktur|otprem|isporu/.test(ctx) ? 1 : 0) - (/valut|rok|dospe|uplat|placanj/.test(ctx) ? 4 : 0);
+      if (!due && /valut|rok|dospe/.test(ctx)) { due = iso(y, mo, d); continue; }
       if (s > top) { top = s; date = iso(y, mo, d); }
     }
   }
-  return { amounts, date, sure: best.length > 0 };
+  return { amounts, date, due, sure: best.length > 0 };
 }
 const iso = (y, m, d) => `${y}-${String(m).padStart(2, '0')}-${String(d).padStart(2, '0')}`;
 

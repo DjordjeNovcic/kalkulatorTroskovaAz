@@ -23,7 +23,7 @@ nav button[aria-pressed=true]{background:#fff;color:#0b4650}
 .total{padding:18px 0 10px}
 .total p{font-size:16px;color:#c4dddc}
 .total strong{display:block;font-size:clamp(42px,13vw,64px);line-height:1.05;font-weight:800;letter-spacing:-.02em}
-.total small{font-size:.38em;font-weight:500;letter-spacing:0;margin-left:.3em}
+.total small{display:inline-block;line-height:1.2;white-space:nowrap;font-size:.38em;font-weight:500;letter-spacing:0;margin-left:.3em}
 
 /* traka meseci: 12 meseci = 12 podeoka kompasa */
 #months{display:flex;overflow-x:auto;scrollbar-width:none;max-width:680px;margin:auto;padding-inline:calc(50% - 46px);position:relative}
@@ -79,6 +79,20 @@ input::-webkit-date-and-time-value{text-align:left}
 .scan-btns button{min-height:54px;border-radius:12px;background:var(--field);border:2px solid var(--line);font-weight:700}
 .scan-res{display:flex;gap:14px;padding-top:14px}.scan-res canvas{flex:none;max-width:110px;max-height:150px;border-radius:8px;align-self:flex-start}
 .chips{display:flex;flex-wrap:wrap;gap:8px;padding-top:8px}.chips button{background:var(--field);border-radius:10px;padding:0 14px;font-weight:700}
+small{font-size:14px;font-weight:600}
+.debt{display:flex;width:100%;align-items:center;gap:14px;text-align:left;margin-top:18px;padding:12px 16px;min-height:60px;background:var(--field);border-radius:12px}
+.debt span{flex:1;font-weight:600;overflow-wrap:anywhere}.debt b{font-size:21px;white-space:nowrap}.debt small{display:block;color:var(--red)}.debt small.ok{color:var(--soft)}
+.debt.line-b{margin:0;padding:8px 0;background:none;border-radius:0;border-bottom:1px solid var(--line)}.debt.line-b b{font-size:18px}
+.allpaid{font-weight:700;text-decoration:underline;text-underline-offset:4px;padding:0;white-space:nowrap}
+.notice{margin-top:18px;padding:16px;background:var(--field);border-radius:12px;border:2px solid var(--needle)}.notice b{font-size:19px}.notice p{padding:4px 0 12px}
+.notice div{display:flex;flex-wrap:wrap;gap:6px 16px;align-items:center}.notice .primary{min-height:48px}
+.paid{display:flex;align-items:center;gap:8px;min-height:44px;padding:0;cursor:pointer;font-weight:600}
+.paid input{-webkit-appearance:none;appearance:none;flex:none;width:24px;height:24px;margin:0;border:2px solid var(--soft);border-radius:7px;display:grid;place-items:center}
+.paid input:checked{background:var(--btn);border-color:var(--btn)}
+.paid input:checked::after{content:"";width:6px;height:11px;border:solid var(--btn-ink);border-width:0 3px 3px 0;transform:translateY(-1px) rotate(45deg)}
+.stackline>.paid{align-self:end;min-height:58px}
+.hist .p{padding-left:6px}.hist .paid{font-size:14px;font-weight:500;gap:6px}
+@media(max-width:380px){.hist td,.hist th{font-size:15.5px;letter-spacing:-.02em}.hist .d{font-size:14px;padding-left:4px}.hist .paid{font-size:13px;gap:4px}.hist .p{padding-left:2px}.hist td:last-child{width:32px}.hist .icon{width:36px}}.hist .d{padding-block:4px}.hist .d small{display:block;font-size:13px;white-space:normal}.hist .late{color:var(--red)}
 .tools{display:grid;gap:10px;padding-top:12px}
 .tools button{background:var(--field);border-radius:12px;font-weight:600;min-height:50px}
 .note{color:var(--soft);font-size:15px;padding-top:10px;max-width:60ch}
