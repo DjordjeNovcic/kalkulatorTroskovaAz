@@ -1,0 +1,13 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Samo ljudi sa ovog spiska mogu da vide i menjaju podatke.
+    function clan() {
+      return request.auth != null && request.auth.uid in [
+        'OVDE_NALEPI_SVOJ_USER_UID'
+      ];
+    }
+    match /kafici/azimut/stavke/{id} { allow read, write: if clan(); }
+    match /kafici/azimut/unosi/{id} { allow read, write: if clan(); }
+  }
+}

@@ -42,11 +42,39 @@ function valid(d) {
   return d && Array.isArray(d.items) && d.items.every(i => i && typeof i.id === 'string' && typeof i.n === 'string' && GROUPS.some(x => x.g === i.g))
     && d.e && typeof d.e === 'object' && Object.values(d.e).every(m => m && typeof m === 'object' && Object.values(m).every(l => Array.isArray(l) && l.every(x => x && Number.isFinite(x.a) && (x.on == null || isDate(x.on)) && (x.due == null || isDay(x.due)))));
 }
-function load() { try { const d = JSON.parse(localStorage.getItem(KEY)); if (valid(d)) return d; } catch {} return fresh(); }
+// Podaci kao ravan spisak zapisa, kako stoje u bazi: 'i/<id>' stavke, 'e/<id>' unosi.
+function flatten(d) {
+  const f = {};
+  d.items.forEach((i, o) => { f['i/' + i.id] = { g: i.g, n: i.n, o }; });
+  for (const [m, by] of Object.entries(d.e)) for (const [i, l] of Object.entries(by)) for (const x of l)
+    f['e/' + x.id] = { i, m, a: x.a, d: x.d || 0, on: x.on || null, due: x.due || null, paid: !!x.paid };
+  return f;
+}
+function unflatten(f) {
+  const d = { v: 1, items: [], e: {} }, all = Object.entries(f);
+  for (const [k, x] of all) if (k[0] === 'i' && typeof x.n === 'string' && GROUPS.some(G => G.g === x.g)) d.items.push({ id: k.slice(2), g: x.g, n: x.n, o: +x.o || 0 });
+  d.items.sort((a, b) => a.o - b.o || (a.id < b.id ? -1 : 1)).forEach(i => delete i.o);
+  for (const [k, x] of all.filter(([k]) => k[0] === 'e').sort((a, b) => (a[1].d || 0) - (b[1].d || 0) || (a[0] < b[0] ? -1 : 1)))
+    if (Number.isFinite(x.a) && /^\d{4}-\d{2}$/.test(x.m) && typeof x.i === 'string')
+      ((d.e[x.m] ||= {})[x.i] ||= []).push({ id: k.slice(2), a: x.a, d: +x.d || 0, paid: !!x.paid, ...(isDate(x.on) && { on: x.on }), ...(isDay(x.due) && { due: x.due }) });
+  return d;
+}
+const same = (a, b) => !!a && !!b && Object.keys({ ...a, ...b }).every(k => a[k] === b[k]);
+function diff(a, b) { const ops = {}; for (const k in { ...a, ...b }) if (!same(a[k], b[k])) ops[k] = b[k] || null; return ops; }
+function apply(f, ops) { const r = { ...f }; for (const k in ops) ops[k] ? r[k] = ops[k] : delete r[k]; return r; }
+function clean(d) { // svaki unos mora da ima svoj, jedinstven id
+  const seen = new Set();
+  for (const m of Object.values(d.e)) for (const l of Object.values(m)) for (const x of l) { if (typeof x.id !== 'string' || !x.id || x.id.includes('/') || seen.has(x.id)) x.id = uid(); seen.add(x.id); }
+  return d;
+}
+function load() { try { const d = JSON.parse(localStorage.getItem(KEY)); if (valid(d)) return clean(d); } catch {} return fresh(); }
 // Kada je sačuvana poslednja kopija; važi za ovaj telefon i ne ide u samu kopiju.
 const META = 'azimut-kopija';
 let meta = {}; try { meta = JSON.parse(localStorage.getItem(META)) || {}; } catch {}
+function readJson(k) { try { return JSON.parse(localStorage.getItem(k)); } catch { return null; } }
+function writeJson(k, v) { try { v == null ? localStorage.removeItem(k) : localStorage.setItem(k, JSON.stringify(v)); return true; } catch { return false; } }
 function setMeta(m) { Object.assign(meta, m); try { localStorage.setItem(META, JSON.stringify(meta)); } catch {} }
+let account = readJson('azimut-nalog');
 let data = load(), saveFailed = false;
 function save() { try { localStorage.setItem(KEY, JSON.stringify(data)); saveFailed = false; setMeta({ dirty: true }); } catch { saveFailed = true; } }
 
@@ -93,7 +121,7 @@ function render() {
 
 const DAY = 864e5;
 function backupNotice() {
-  if (self !== top || meta.dirty === false || Date.now() < (meta.snooze || 0)) return null;
+  if (self !== top || account || meta.dirty === false || Date.now() < (meta.snooze || 0)) return null;
   const times = Object.values(data.e).flatMap(m => Object.values(m).flat()).map(x => x.d || Date.now());
   if (!times.length) return null;
   const days = Math.floor((Date.now() - (meta.t || Math.min(...times))) / DAY);
@@ -153,7 +181,8 @@ function groupsView() {
 /* ---------- prevlačenje gore-dole ---------- */
 const abc = list => [...list].sort((a, b) => a.n.localeCompare(b.n, 'sr-Latn', { sensitivity: 'base', numeric: true }));
 function reorder(g, ids, msg) {
-  const sorted = ids.map(id => data.items.find(i => i.id === id));
+  const at = i => { const k = ids.indexOf(i.id); return k < 0 ? 1e6 : k; };
+  const sorted = items(g).sort((a, b) => at(a) - at(b));
   let k = 0;
   change(() => { data.items = data.items.map(i => i.g === g ? sorted[k++] : i); }, msg);
 }
@@ -209,10 +238,11 @@ function yearView() {
   out.push(el('section', {}, el('div', { className: 'sh' }, el('h2', {}, 'Dobavljači za celu godinu')),
     ...(tops.length ? tops.map(x => { const i = el('i'); i.style.width = `${Math.max(1, x.s / tops[0].s * 100)}%`; return el('button', { type: 'button', className: 'bar', onclick: () => openSupplier(x.id) }, el('span', {}, el('span', {}, x.n), el('b', {}, fmt(x.s))), i); })
       : [el('p', { className: 'empty' }, 'Ovde će stajati koliko si ukupno poručio od svakog dobavljača.')])));
+  out.push(accountSection());
   if (self === top) { // preuzimanje fajlova ne radi unutar okvira
     const file = el('input', { type: 'file', accept: '.json,application/json', hidden: true, id: 'restore-file', onchange: e => { restore(e.target.files[0]); e.target.value = ''; } });
     out.push(el('section', {}, el('div', { className: 'sh' }, el('h2', {}, 'Rezervna kopija')),
-      el('p', { className: 'note' }, 'Podaci stoje samo na ovom telefonu. Sačuvaj kopiju jednom mesečno, da ih ne izgubiš ako promeniš telefon.'),
+      el('p', { className: 'note' }, account ? 'Podaci su sačuvani na nalogu. Kopija ti treba samo ako želiš svoj primerak, za slučaj da neko nešto obriše greškom.' : 'Podaci stoje samo na ovom telefonu. Sačuvaj kopiju jednom mesečno, da ih ne izgubiš ako promeniš telefon.'),
       el('p', { className: 'note' }, meta.t ? `Poslednja kopija: ${showDate(stamp(new Date(meta.t)))}` : 'Još nema sačuvane kopije.'),
       el('div', { className: 'tools' },
         el('button', { type: 'button', onclick: backup }, 'Sačuvaj kopiju'),
@@ -241,7 +271,7 @@ function supplierView(it) {
       ...[...list].sort((a, b) => (b.on || '').localeCompare(a.on || '') || (b.d || 0) - (a.d || 0)).map(x => el('tr', {}, el('td', { className: 'd' }, el('button', { type: 'button', ariaLabel: `Izmeni porudžbinu ${fmt(x.a)}`, onclick: () => openOrder(it, m, x) }, x.on ? showDate(x.on) : 'Upiši datum', x.due && !x.paid ? el('small', { className: late(x) ? 'late' : '' }, `${late(x) ? 'kasni, rok' : 'rok'} ${showDate(x.due).slice(0, -6)}`) : null)),
         el('td', { className: 'p' }, paidBox(`paid-${x.id}`, !!x.paid, v => change(() => { x.paid = v; }, v ? `Plaćeno ${fmt(x.a)}` : `Nije plaćeno ${fmt(x.a)}`))), el('td', {}, fmt(x.a)),
         el('td', {}, iconBtn('x', `Obriši ${fmt(x.a)}, ${M[m].toLowerCase()}`, () =>
-          change(() => { data.e[mk(m)][it.id] = list.filter(y => y !== x); }, `Obrisano ${fmt(x.a)}`)))))));
+          change(() => { data.e[mk(m)][it.id] = entries(m, it.id).filter(y => y.id !== x.id); }, `Obrisano ${fmt(x.a)}`)))))));
   }
   return [owed.length ? el('div', { className: 'debt' }, el('span', {}, 'Duguješ', owed.some(late) ? el('small', {}, `Kasni ${fmt(sum(owed.filter(late)))}`) : null),
       el('b', {}, fmt(sum(owed))), owed.length > 1 ? el('button', { type: 'button', className: 'allpaid', onclick: () => change(() => owed.forEach(x => { x.paid = true; }), 'Sve je označeno kao plaćeno') }, 'Sve plaćeno') : null) : null,
@@ -362,10 +392,13 @@ $('tab-godina').onclick = () => go('godina');
 /* ---------- izmene, sa vraćanjem ---------- */
 let undoTimer;
 function change(fn, msg) {
-  const before = JSON.stringify(data);
+  const before = flatten(data);
   $('toast').hidden = true; // stari „Vrati“ ne sme da poništi novije unose
-  fn(); save(); render();
-  if (msg) toast(msg, () => { data = JSON.parse(before); save(); render(); });
+  fn();
+  const after = flatten(data);
+  save(); cloudPush(diff(before, after)); render();
+  // „Vrati“ poništava samo ovu izmenu, pa ne dira ono što je u međuvremenu stiglo sa drugog telefona.
+  if (msg) toast(msg, () => { const back = diff(after, before); data = unflatten(apply(flatten(data), back)); save(); cloudPush(back); render(); });
 }
 function toast(msg, undo) {
   const t = $('toast'), b = t.lastElementChild;
@@ -389,7 +422,8 @@ $('sheet-close').onclick = () => sheet.close();
 sheet.onclick = e => { if (e.target === sheet) { const r = sheet.getBoundingClientRect(); if (e.clientY < r.top || e.clientY > r.bottom || e.clientX < r.left || e.clientX > r.right) sheet.close(); } };
 
 function openItem(id) {
-  const it = data.items.find(i => i.id === id), list = entries(month, id);
+  const it = data.items.find(i => i.id === id); if (!it) return sheet.close();
+  const list = entries(month, id);
   const inp = moneyInput(), err = amountError(inp);
   const form = el('form', { onsubmit: e => {
     e.preventDefault(); const a = digits(inp.value);
@@ -400,7 +434,7 @@ function openItem(id) {
   const rows = list.map(x => el('div', { className: 'entry' }, el('b', {}, fmt(x.a)),
     el('span', {}, entered(x)),
     el('button', { type: 'button', className: 'danger', ariaLabel: `Obriši ${fmt(x.a)}`, onclick: () => {
-      change(() => { data.e[mk(month)][id] = list.filter(y => y !== x); }); openItem(id); } }, 'Obriši')));
+      change(() => { data.e[mk(month)][id] = entries(month, id).filter(y => y.id !== x.id); }); openItem(id); } }, 'Obriši')));
   open(it.n, `${M[month]} ${YEAR}`, form,
     list.length ? el('div', { className: 'entries' }, ...rows, el('div', { className: 'sum' }, el('span', {}, 'Ukupno'), el('span', {}, fmt(itemSum(month, id))))) : '');
   inp.focus();
@@ -412,9 +446,9 @@ function openName(G, it) {
   inp.oninput = () => err.hidden = true;
   const form = el('form', { onsubmit: e => {
     e.preventDefault(); const n = inp.value.trim().replace(/\s+/g, ' ');
-    const dup = items(G.g).some(i => i !== it && i.n.toLowerCase() === n.toLowerCase());
+    const dup = items(G.g).some(i => i.id !== it?.id && i.n.toLowerCase() === n.toLowerCase());
     if (!n || dup) { err.textContent = n ? 'Taj naziv već postoji.' : 'Upiši naziv.'; err.hidden = false; inp.focus(); return; }
-    if (it) { change(() => it.n = n); sheet.close(); }
+    if (it) { change(() => { const x = data.items.find(i => i.id === it.id); if (x) x.n = n; }); sheet.close(); }
     else { const id = uid(); change(() => data.items.push({ id, g: G.g, n })); if (G.g === 'dob') { sheet.close(); openSupplier(id); } else openItem(id); }
   } }, el('label', { htmlFor: 'item-name' }, G.name), el('div', { className: 'line' }, inp, el('button', { className: 'primary' }, 'Sačuvaj')), err);
   open(it ? 'Promeni naziv' : G.add, it ? it.n : 'Ostaje na spisku za sve mesece', form);
@@ -455,12 +489,122 @@ async function give(name, text, type) {
 }
 async function restore(f) {
   if (!f) return;
-  try { const d = JSON.parse(await f.text()); if (!valid(d)) throw 0; change(() => data = d, 'Podaci su vraćeni iz kopije'); setMeta({ t: Date.now(), dirty: false }); render(); }
+  try { const d = JSON.parse(await f.text()); if (!valid(d)) throw 0;
+    const n = Object.values(d.e).flatMap(m => Object.values(m).flat()).length;
+    open('Vratiti podatke iz kopije?', `U kopiji ima ${n} unosa`, el('p', { className: 'note' }, `Kopija zamenjuje sve što je sada u aplikaciji${account ? ', i na nalogu' : ''}.`),
+      el('div', { className: 'tools' }, el('button', { type: 'button', className: 'danger', onclick: () => {
+        sheet.close(); change(() => { data = clean(d); }, 'Podaci su vraćeni iz kopije'); setMeta({ t: Date.now(), dirty: false }); render(); } }, 'Zameni podatke'),
+        el('button', { type: 'button', onclick: () => sheet.close() }, 'Odustani'))); }
   catch { toast('Ovaj fajl nije Azimut kopija. Izaberi fajl „azimut-kopija“.'); }
 }
 
-addEventListener('storage', e => { if (e.key === KEY) { data = load(); render(); } });
+/* ---------- nalog ---------- */
+// ACC: ovaj telefon je povezan sa nalogom. QUEUE: izmene koje još nisu predate bazi.
+const ACC = 'azimut-nalog', QUEUE = 'azimut-red', SKIP = 'azimut-bez-prijave';
+let sync = null, ready = false, cloud = { server: false, pending: false };
+function cloudPush(ops) {
+  if (!account || !Object.keys(ops).length) return;
+  if (ready) return sync.push(ops, cloudError);
+  writeJson(QUEUE, { ...readJson(QUEUE), ...ops });
+}
+function cloudError(e) {
+  if (e.code === 'permission-denied') noAccess(); else toast('Izmena nije sačuvana na nalogu. Proveri internet i probaj ponovo.');
+}
+const hasLocal = () => Object.keys(flatten(data)).some(k => k[0] === 'e');
+function setAccount(u) { account = u && { uid: u.uid, email: u.email }; writeJson(ACC, account); }
+
+function gate(...body) {
+  $('gate').hidden = !body.length; document.body.classList.toggle('gated', !!body.length);
+  if (body.length && sheet.open) sheet.close();
+  $('gate').replaceChildren(...(body.length ? [el('div', { className: 'wrap' }, el('img', { src: 'icon-192.png', alt: '', width: 76, height: 76 }), ...body.filter(Boolean))] : []));
+}
+const LOGIN_ERR = { 'auth/invalid-email': 'Mejl nije dobro upisan.', 'auth/network-request-failed': 'Nema interneta. Proveri vezu i probaj ponovo.',
+  'auth/too-many-requests': 'Previše pokušaja. Sačekaj nekoliko minuta.', 'auth/user-disabled': 'Ovaj nalog je isključen.',
+  'auth/operation-not-allowed': 'U Firebase-u još nije uključena prijava Email/Password.', 'auth/configuration-not-found': 'U Firebase-u još nije uključena prijava Email/Password.' };
+function showLogin(note) {
+  const mail = el('input', { type: 'email', id: 'login-email', autocomplete: 'username', autocapitalize: 'none', spellcheck: false });
+  const pass = el('input', { type: 'password', id: 'login-pass', autocomplete: 'current-password' });
+  const msg = el('p', { className: 'err', role: 'alert' }, note || ''), btn = el('button', { className: 'primary' }, 'Prijavi se');
+  const run = async f => { msg.textContent = ''; btn.disabled = true; try { await startSync(); await f(); } catch (e) { msg.textContent = LOGIN_ERR[e.code] || (e.code ? 'Mejl ili lozinka nisu tačni.' : 'Nema interneta. Proveri vezu i probaj ponovo.'); } btn.disabled = false; };
+  gate(el('h1', {}, 'Azimut troškovi'),
+    el('form', { noValidate: true, onsubmit: e => { e.preventDefault();
+      if (!mail.value.trim() || !pass.value) { msg.textContent = 'Upiši mejl i lozinku.'; return; }
+      run(() => sync.login(mail.value.trim(), pass.value)); } },
+      el('label', { htmlFor: mail.id }, 'Mejl'), mail, el('label', { htmlFor: pass.id }, 'Lozinka'), pass, msg, btn),
+    el('button', { type: 'button', className: 'quiet', onclick: () => {
+      if (!mail.value.trim()) { msg.textContent = 'Prvo upiši mejl, pa ponovo dodirni „Zaboravljena lozinka“.'; mail.focus(); return; }
+      run(async () => { await sync.forgot(mail.value.trim()); msg.textContent = 'Ako nalog postoji, na mejl je stigao link za novu lozinku.'; }); } }, 'Zaboravljena lozinka'),
+    !account && hasLocal() ? el('button', { type: 'button', className: 'quiet', onclick: () => { writeJson(SKIP, 1); gate(); render(); center(); } }, 'Nastavi bez prijave, samo na ovom telefonu') : null);
+}
+function noAccess() {
+  const id = who?.uid || account?.uid || ''; ready = false;
+  gate(el('h1', {}, 'Nalog nema pristup'), el('p', {}, 'Prijava je uspela, ali ovaj nalog nije na spisku ljudi koji smeju da otvore podatke. Dodaj ovaj User UID u pravila baze:'),
+    el('code', {}, id), el('div', { className: 'tools' },
+      el('button', { type: 'button', onclick: e => navigator.clipboard.writeText(id).then(() => { e.target.textContent = 'Kopirano'; }, () => {}) }, 'Kopiraj UID'),
+      el('button', { type: 'button', onclick: () => connect(who) }, 'Probaj ponovo'),
+      el('button', { type: 'button', onclick: doLogout }, 'Odjavi se')));
+}
+let who = null, starting = null;
+function startSync() {
+  return starting ||= import('./sync.js').then(s => { sync = s; s.user(u => { who = u; if (u) connect(u); else if (account) showLogin('Prijava je istekla. Prijavi se ponovo.'); }); })
+    .catch(e => { starting = null; throw e; });
+}
+function connect(u) {
+  if (account && account.uid === u.uid) { ready = true; const q = readJson(QUEUE); if (q) { sync.push(q, cloudError); writeJson(QUEUE, null); } gate(); }
+  else gate(el('h1', {}, 'Učitavam podatke…'));
+  let first = !account || account.uid !== u.uid;
+  sync.watch((f, state) => {
+    const was = cloud; cloud = state;
+    if (first) { if (state.server) { first = false; join(u, f); } return; }
+    if (!ready) return;
+    if (document.querySelector('.item.drag')) { setTimeout(() => cloudIn(f), 1500); return; }
+    if (!cloudIn(f) && view === 'godina' && (was.server !== state.server || was.pending !== state.pending)) render();
+  }, e => e.code === 'permission-denied' ? noAccess() : toast('Veza sa nalogom je prekinuta. Zatvori i ponovo otvori aplikaciju.'));
+}
+// Prvi put na ovom telefonu: spaja ono što je već uneto sa onim što je na nalogu.
+function join(u, f) {
+  const mine = flatten(data), empty = !Object.keys(f).length;
+  const finish = (ops, d) => { setAccount(u); ready = true; writeJson(SKIP, null); data = d; save(); cloudPush(ops); gate(); render(); center(); };
+  if (empty) return finish(mine, data);
+  const map = {}, ops = {}; let n = 0, o = Object.keys(f).length;
+  for (const k in mine) if (k[0] === 'i' && !f[k]) { const t = Object.keys(f).find(c => c[0] === 'i' && f[c].g === mine[k].g && f[c].n.toLowerCase() === mine[k].n.toLowerCase()); if (t) map[k.slice(2)] = t.slice(2); }
+  for (const k in mine) if (k[0] === 'e' && !f[k]) {
+    const i = mine[k].i, to = map[i] || i; if (!mine['i/' + i]) continue;
+    ops[k] = { ...mine[k], i: to }; n++;
+    if (!f['i/' + to]) ops['i/' + to] = { ...mine['i/' + i], o: o++ };
+  }
+  if (!n) return finish({}, unflatten(f));
+  gate(el('h1', {}, 'Na ovom telefonu ima unosa kojih nema na nalogu'), el('p', {}, `Broj takvih unosa: ${n}. Šta da uradim sa njima?`),
+    el('div', { className: 'tools' }, el('button', { type: 'button', className: 'primary', onclick: () => finish(ops, unflatten(apply(f, ops))) }, 'Dodaj ih na nalog'),
+      el('button', { type: 'button', onclick: () => { writeJson('azimut-pre-naloga', data); finish({}, unflatten(f)); } }, 'Koristi samo podatke sa naloga')));
+}
+function cloudIn(f) {
+  if (!Object.keys(diff(flatten(data), f)).length) return false;
+  data = unflatten(f); save();
+  const act = document.activeElement; render(); if (act?.isConnected && act !== document.activeElement) act.focus({ preventScroll: true });
+  return true;
+}
+async function doLogout() {
+  const known = account; ready = false;
+  if (known) { setAccount(null); writeJson(KEY, null); writeJson(QUEUE, null); }
+  try { await sync.logout(); } finally { location.reload(); }
+}
+function accountSection() {
+  if (!account) return el('section', {}, el('div', { className: 'sh' }, el('h2', {}, 'Nalog')), el('p', { className: 'note' }, 'Prijavi se da podaci budu sačuvani na internetu i isti na svim telefonima.'),
+    el('div', { className: 'tools' }, el('button', { type: 'button', onclick: () => showLogin() }, 'Prijavi se')));
+  const waiting = cloud.pending || !!readJson(QUEUE);
+  return el('section', {}, el('div', { className: 'sh' }, el('h2', {}, 'Nalog')),
+    el('p', { className: 'note' }, `${account.email}. ${waiting ? 'Ima izmena koje čekaju internet.' : cloud.server ? 'Sve je sačuvano na nalogu.' : 'Nema veze. Izmene se šalju kad se internet vrati.'}`),
+    el('div', { className: 'tools' }, el('button', { type: 'button', onclick: () => open('Odjaviti se?', account.email,
+      el('p', { className: waiting ? 'err' : 'note' }, waiting ? 'Neke izmene još nisu poslate i odjavom bi se izgubile. Sačekaj internet, pa se onda odjavi.' : 'Podaci ostaju na nalogu, a brišu se sa ovog telefona.'),
+      el('div', { className: 'tools' }, el('button', { type: 'button', className: 'danger', onclick: doLogout }, 'Odjavi se'), el('button', { type: 'button', onclick: () => sheet.close() }, 'Odustani'))) }, 'Odjavi se')));
+}
+
+addEventListener('storage', e => { if (e.key === ACC) return location.reload();
+ if (e.key === KEY) { data = load(); render(); } });
 if (history.state?.sup) { supId = history.state.sup; view = 'dobavljac'; }
 render(); center(); document.fonts?.ready.then(() => center());
 if (self === top) { navigator.storage?.persist?.(); navigator.serviceWorker?.register('sw.js').catch(() => {}); }
+if (account) startSync().catch(() => {}); // bez interneta radi sa poslednjim podacima
+else if (!(readJson(SKIP) && hasLocal())) { showLogin(); startSync().catch(() => {}); }
 }
