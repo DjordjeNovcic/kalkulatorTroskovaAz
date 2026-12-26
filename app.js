@@ -98,15 +98,18 @@ function monthView() {
           iconBtn('edit', `Promeni naziv: ${i.n}`, () => openName(G, i)),
           iconBtn('x', `Ukloni: ${i.n}`, () => openDelete(i)));
       }),
-      el('button', { type: 'button', className: 'add', onclick: () => openName(G) }, `+ ${G.add}`));
+      el('div', { className: 'under' },
+        el('button', { type: 'button', className: 'add', onclick: () => openName(G) }, `+ ${G.add}`),
+        abc(list).some((i, k) => i !== list[k]) ? el('button', { type: 'button', className: 'quiet', ariaLabel: `Poređaj po abecedi: ${G.t}`, onclick: () => reorder(G.g, abc(list).map(i => i.id), 'Poređano po abecedi') }, 'Poređaj A–Ž') : null));
   });
 }
 
 /* ---------- prevlačenje gore-dole ---------- */
-function reorder(g, ids) {
+const abc = list => [...list].sort((a, b) => a.n.localeCompare(b.n, 'sr-Latn', { sensitivity: 'base', numeric: true }));
+function reorder(g, ids, msg) {
   const sorted = ids.map(id => data.items.find(i => i.id === id));
   let k = 0;
-  change(() => { data.items = data.items.map(i => i.g === g ? sorted[k++] : i); });
+  change(() => { data.items = data.items.map(i => i.g === g ? sorted[k++] : i); }, msg);
 }
 function grip(it, g) {
   const b = iconBtn('grip', `Pomeri: ${it.n}. Prevuci ili koristi strelice gore i dole.`, null);

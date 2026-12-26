@@ -49,6 +49,7 @@ h2{font-size:21px;font-weight:800;line-height:1.15}
 .row .none{font-weight:500;color:var(--red)}
 @media(hover:hover){.row:hover{background:var(--field)}}
 .add{color:var(--red);font-weight:700;padding:0;min-height:50px}
+.under{display:flex;justify-content:space-between;align-items:center;gap:12px}.under .quiet{padding:0;white-space:nowrap}.add{text-align:left}
 .empty{color:var(--soft);padding:14px 0 2px;max-width:42ch}
 .copy{display:block;width:100%;margin-top:12px;background:var(--field);border-radius:12px;font-weight:600;padding:12px 14px}
 main{padding-bottom:calc(60px + env(safe-area-inset-bottom))}
