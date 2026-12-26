@@ -20,6 +20,13 @@ function el(tag, props = {}, ...kids) {
   return e;
 }
 
+const ICONS = { edit: 'M4 20l1-4.5L16.5 4a2 2 0 0 1 2.8 0l.7.7a2 2 0 0 1 0 2.8L8.5 19 4 20zM14.5 6l3.5 3.5', x: 'M6 6l12 12M18 6L6 18' };
+function iconBtn(icon, label, onclick) {
+  const b = el('button', { type: 'button', className: `icon ${icon}`, ariaLabel: label, onclick });
+  b.innerHTML = `<svg viewBox="0 0 24 24" width="21" height="21" aria-hidden="true"><path d="${ICONS[icon]}"/></svg>`;
+  return b;
+}
+
 /* ---------- podaci ---------- */
 // { v, items:[{id,g,n}], e:{ '2027-01': { itemId:[{id,a,d}] } } }
 function fresh() {
@@ -69,8 +76,11 @@ function monthView() {
       canCopy ? el('button', { type: 'button', className: 'copy', onclick: copyFixed }, `Prepiši iznose za ${M[prev].toLowerCase()} (${fmt(groupSum(prev, 'fix'))})`) : null,
       ...list.map(i => {
         const n = entries(month, i.id).length;
-        return el('button', { type: 'button', className: 'row', onclick: () => openItem(i.id) },
-          el('span', {}, i.n), n ? el('span', { className: 'amt' }, fmt(itemSum(month, i.id))) : el('span', { className: 'none' }, 'Upiši'));
+        return el('div', { className: 'item' },
+          el('button', { type: 'button', className: 'row', onclick: () => openItem(i.id) },
+            el('span', {}, i.n), n ? el('span', { className: 'amt' }, fmt(itemSum(month, i.id))) : el('span', { className: 'none' }, 'Upiši')),
+          iconBtn('edit', `Promeni naziv: ${i.n}`, () => openName(G, i)),
+          iconBtn('x', `Ukloni: ${i.n}`, () => openDelete(i)));
       }),
       el('button', { type: 'button', className: 'add', onclick: () => openName(G) }, `+ ${G.add}`));
   });
@@ -154,10 +164,7 @@ function openItem(id) {
     el('button', { type: 'button', className: 'danger', ariaLabel: `Obriši ${fmt(x.a)}`, onclick: () => {
       change(() => { data.e[mk(month)][id] = list.filter(y => y !== x); }); openItem(id); } }, 'Obriši')));
   open(it.n, `${M[month]} ${YEAR}`, form,
-    list.length ? el('div', { className: 'entries' }, ...rows, el('div', { className: 'sum' }, el('span', {}, 'Ukupno'), el('span', {}, fmt(itemSum(month, id))))) : null || '',
-    el('div', { className: 'manage' },
-      el('button', { type: 'button', className: 'quiet', onclick: () => openName(GROUPS.find(x => x.g === it.g), it) }, 'Promeni naziv'),
-      el('button', { type: 'button', className: 'danger', onclick: () => openDelete(it) }, sup ? 'Ukloni dobavljača' : 'Ukloni trošak')));
+    list.length ? el('div', { className: 'entries' }, ...rows, el('div', { className: 'sum' }, el('span', {}, 'Ukupno'), el('span', {}, fmt(itemSum(month, id))))) : '');
   inp.focus();
 }
 
@@ -169,7 +176,7 @@ function openName(G, it) {
     e.preventDefault(); const n = inp.value.trim().replace(/\s+/g, ' ');
     const dup = items(G.g).some(i => i !== it && i.n.toLowerCase() === n.toLowerCase());
     if (!n || dup) { err.textContent = n ? 'Taj naziv već postoji.' : 'Upiši naziv.'; err.hidden = false; inp.focus(); return; }
-    if (it) { change(() => it.n = n); openItem(it.id); }
+    if (it) { change(() => it.n = n); sheet.close(); }
     else { const id = uid(); change(() => data.items.push({ id, g: G.g, n })); openItem(id); }
   } }, el('label', { htmlFor: 'item-name' }, G.name), el('div', { className: 'line' }, inp, el('button', { className: 'primary' }, 'Sačuvaj')), err);
   open(it ? 'Promeni naziv' : G.add, it ? it.n : 'Ostaje na spisku za sve mesece', form);
@@ -182,7 +189,7 @@ function openDelete(it) {
     el('div', { className: 'tools' },
       el('button', { type: 'button', className: 'danger', onclick: () => { sheet.close(); change(() => {
         data.items = data.items.filter(i => i.id !== it.id); Object.values(data.e).forEach(m => delete m[it.id]); }, `Uklonjeno: ${it.n}`); } }, 'Ukloni'),
-      el('button', { type: 'button', onclick: () => openItem(it.id) }, 'Odustani')));
+      el('button', { type: 'button', onclick: () => sheet.close() }, 'Odustani')));
 }
 
 // Prozor se podiže iznad tastature.
