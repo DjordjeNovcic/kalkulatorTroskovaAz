@@ -154,7 +154,7 @@ function openDebts() {
 }
 
 function monthView() {
-  return [backupNotice(), debtRow(), ...groupsView()].filter(Boolean);
+  return [backupNotice(), chartCard(false), debtRow(), ...groupsView()].filter(Boolean);
 }
 function groupsView() {
   return GROUPS.map(G => {
@@ -225,6 +225,30 @@ function grip(it, g) {
   return b;
 }
 
+/* ---------- grafikon: 12 meseci, složeni po grupama ---------- */
+function niceMax(v) { const p = 10 ** Math.floor(Math.log10(v)); return [1, 1.5, 2, 3, 4, 5, 6, 8, 10].find(k => k * p >= v) * p; }
+function short(n) { const f = (x, u) => `${String(Math.round(x * 10) / 10).replace('.', ',')} ${u}`; return n >= 1e6 ? f(n / 1e6, 'mil.') : n >= 1e3 ? f(n / 1e3, 'hilj.') : fmt(n); }
+function chartCard(year) {
+  const top = Math.max(...M.map((_, m) => monthSum(m))); if (!top) return null;
+  const max = niceMax(top), names = ['Dobavljači', 'Fiksni', 'Varijabilni'];
+  const part = g => year ? yearSum(m => groupSum(m, g)) : groupSum(month, g), all = year ? yearSum(monthSum) : monthSum(month);
+  const col = (n, m) => {
+    const segs = GROUPS.map(G => [G.g, groupSum(m, G.g)]).filter(x => x[1] > 0);
+    const text = `${n}: ${fmt(monthSum(m))} RSD` + segs.map(([g, s]) => `\n${names[GROUPS.findIndex(G => G.g === g)]} ${fmt(s)}`).join('');
+    const stack = el('span', { className: 'stack' }, ...segs.map(([g, s]) => { const i = el('i', { className: `c-${g}` }); i.style.flexGrow = s; return i; }).reverse());
+    stack.style.height = `${monthSum(m) / max * 100}%`;
+    const b = el('button', { type: 'button', title: text, ariaLabel: text.replace(/\n/g, ', '), onclick: () => { month = m; year ? go('mesec') : render(); } },
+      el('span', { className: 'plot' }, stack), el('span', { className: 'x' }, n.slice(0, 3)));
+    if (!year && m === month) b.setAttribute('aria-current', 'true');
+    return b;
+  };
+  return el('section', { className: `chart${year ? ' tall' : ''}`, ariaLabel: 'Troškovi po mesecima' },
+    el('h2', {}, year ? 'Troškovi po mesecima' : `Pregled za ${M[month].toLowerCase()}`),
+    el('div', { className: 'cols' }, el('span', { className: 'grid' }, short(max)), el('span', { className: 'grid half' }), ...M.map(col)),
+    el('div', { className: 'legend' }, ...GROUPS.map((G, k) => el('div', {}, el('span', {}, el('i', { className: `c-${G.g}` }), names[k]),
+      el('b', {}, fmt(part(G.g))), el('small', {}, all ? `${Math.round(part(G.g) / all * 100)}%` : '–')))));
+}
+
 function yearView() {
   const cols = GROUPS.map(x => x.g), cell = n => el('td', {}, n ? fmt(n) : '–');
   const table = el('table', {},
@@ -234,7 +258,7 @@ function yearView() {
       ...cols.map(g => cell(groupSum(m, g))), cell(monthSum(m))))),
     el('tfoot', {}, el('tr', {}, el('th', { scope: 'row' }, 'Zbir'), ...cols.map(g => cell(yearSum(m => groupSum(m, g)))), cell(yearSum(monthSum)))));
   const tops = items('dob').map(i => ({ id: i.id, n: i.n, s: yearSum(m => itemSum(m, i.id)) })).filter(x => x.s).sort((a, b) => b.s - a.s);
-  const out = [el('section', {}, el('h2', {}, 'Po mesecima'), table)];
+  const out = [chartCard(true), el('section', {}, el('h2', {}, 'Tabela'), table)].filter(Boolean);
   out.push(el('section', {}, el('div', { className: 'sh' }, el('h2', {}, 'Dobavljači za celu godinu')),
     ...(tops.length ? tops.map(x => { const i = el('i'); i.style.width = `${Math.max(1, x.s / tops[0].s * 100)}%`; return el('button', { type: 'button', className: 'bar', onclick: () => openSupplier(x.id) }, el('span', {}, el('span', {}, x.n), el('b', {}, fmt(x.s))), i); })
       : [el('p', { className: 'empty' }, 'Ovde će stajati koliko si ukupno poručio od svakog dobavljača.')])));
@@ -255,8 +279,9 @@ function yearView() {
 function supplierView(it) {
   // Započet unos ostaje i kad se tabela ispod promeni.
   const form = supForm?.id === it.id ? supForm.form : orderForm('new', { on: orderDate() }, 'Dodaj', (a, extra) => {
-    const { on } = extra; lastDate = on; month = +on.slice(5, 7) - 1; supForm = null;
-    change(() => addEntry(month, it.id, a, extra), `Dodato ${fmt(a)}, ${showDate(on)}`);
+    const { on } = extra; lastDate = on; supForm = null;
+    change(() => addEntry(+on.slice(5, 7) - 1, it.id, a, extra), `${it.n}: dodato ${fmt(a)}, ${showDate(on)}`);
+    history.state?.sup ? history.back() : go('mesec'); // nazad odakle je dobavljač otvoren
   });
   const box = supForm?.id === it.id ? supForm.box : scanBox(form);
   supForm = { id: it.id, form, box };

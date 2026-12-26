@@ -78,9 +78,27 @@ section>h2{padding-top:14px}
 .notice{padding-block:14px;border-color:var(--brand)}.notice b{font-size:16px}.notice p{padding:4px 0 12px;color:var(--soft);font-size:14px}
 .notice div{display:flex;flex-wrap:wrap;gap:6px 14px;align-items:center}
 
+/* grafikon; boje proverene i za slabije razlikovanje boja */
+:root{--c-dob:light-dark(#635bff,#7f78ff);--c-fix:light-dark(#0a9bc4,#1a9fc2);--c-var:light-dark(#e0557f,#dc5f86)}
+.c-dob{background:var(--c-dob)}.c-fix{background:var(--c-fix)}.c-var{background:var(--c-var)}
+.cols{--h:112px;position:relative;display:grid;grid-template-columns:repeat(12,minmax(0,1fr));margin:30px -5px 0}
+.tall .cols{--h:176px}
+.cols button{position:relative;min-height:0;padding:0;border-radius:7px}
+.plot{display:flex;align-items:flex-end;justify-content:center;height:var(--h);border-bottom:1px solid var(--edge)}
+.stack{display:flex;flex-direction:column;gap:2px;width:min(62%,22px);min-height:0}
+.stack i{flex:1 1 0;min-height:2px}.stack i:first-child{border-radius:4px 4px 0 0}
+.x{display:block;padding:6px 0 7px;font-size:11.5px;letter-spacing:-.02em;color:var(--soft)}
+.cols [aria-current=true]{background:light-dark(#635bff17,#7f78ff24)}.cols [aria-current=true] .x{color:var(--ink);font-weight:700}
+.grid{position:absolute;left:5px;right:5px;top:0;border-top:1px solid var(--line);font-size:11.5px;color:var(--soft);line-height:1;pointer-events:none}
+.grid:not(.half){top:-17px;padding-bottom:5px;border-top:0;border-bottom:1px solid var(--line)}.grid.half{top:calc(var(--h)/2)}
+.legend{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin-top:10px;padding:10px 0 13px;border-top:1px solid var(--line)}
+.legend span{display:flex;align-items:center;gap:6px;font-size:13px;color:var(--soft)}.legend i{flex:none;width:9px;height:9px;border-radius:3px}
+.legend b{display:block;font-weight:650}.legend small{color:var(--soft)}
+
 /* tabele */
-table{width:100%;border-collapse:collapse;font-size:13.5px;letter-spacing:-.025em}
+table{width:100%;border-collapse:collapse;font-size:13px;letter-spacing:-.025em}
 th,td{text-align:right;padding:0;height:42px;border-bottom:1px solid var(--line);white-space:nowrap}
+td+td,th+th,th+td{padding-left:4px}
 thead th{color:var(--soft);font-size:13px;font-weight:500;height:36px}
 th:first-child{text-align:left}td:last-child{font-weight:650}
 tbody th button{padding:0;min-height:42px;font-weight:600;color:var(--link);width:100%;text-align:left}
