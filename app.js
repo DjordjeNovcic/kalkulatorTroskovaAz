@@ -113,9 +113,9 @@ function render() {
   $('tab-mesec').setAttribute('aria-pressed', !y);
   $('tab-godina').setAttribute('aria-pressed', y);
   $('months').hidden = y;
-  $('total-label').textContent = y ? 'Ukupno u 2027.' : `Ukupno, ${M[month].toLowerCase()}`;
+  $('total-label').textContent = y ? 'Ukupno u 2027.' : 'Ukupno za mesec';
   $('total').replaceChildren(fmt(y ? yearSum(monthSum) : monthSum(month)), el('small', {}, 'RSD'));
-  [...$('months').children].forEach((b, i) => b.setAttribute('aria-current', i === month));
+  $('pick').firstElementChild.textContent = `${M[month]} ${YEAR}`; $('prev').disabled = !month; $('next').disabled = month === 11;
   $('main').replaceChildren(...warning(), ...(y ? yearView() : monthView()));
 }
 
@@ -272,9 +272,9 @@ function supplierView(it) {
         el('td', {}, iconBtn('x', `Obriši ${fmt(x.a)}, ${M[m].toLowerCase()}`, () =>
           change(() => { data.e[mk(m)][it.id] = entries(m, it.id).filter(y => y.id !== x.id); }, `Obrisano ${fmt(x.a)}`)))))));
   }
-  return [owed.length ? el('div', { className: 'debt' }, el('span', {}, 'Duguješ', owed.some(late) ? el('small', {}, `Kasni ${fmt(sum(owed.filter(late)))}`) : null),
-      el('b', {}, fmt(sum(owed))), owed.length > 1 ? el('button', { type: 'button', className: 'allpaid', onclick: () => change(() => owed.forEach(x => { x.paid = true; }), 'Sve je označeno kao plaćeno') }, 'Sve plaćeno') : null) : null,
-    box, form, el('section', {}, el('div', { className: 'sh' }, el('h2', {}, 'Sve porudžbine')), table)].filter(Boolean);
+  return [
+    el('section', { className: 'scan-card' }, box, form), el('section', {}, el('div', { className: 'sh' }, el('h2', {}, 'Sve porudžbine'),
+      owed.length > 1 ? el('button', { type: 'button', className: 'allpaid', onclick: () => change(() => owed.forEach(x => { x.paid = true; }), 'Sve je označeno kao plaćeno') }, 'Sve plaćeno') : null), table)];
 }
 /* ---------- slikanje računa ---------- */
 let scanNo = 0;
@@ -379,12 +379,15 @@ addEventListener('popstate', e => {
   else if (view === 'dobavljac') { go(backTo.view); scrollTo(0, backTo.y); }
 });
 
-function go(v) { if (history.state?.sup) history.replaceState(null, ''); view = v; render(); scrollTo(0, 0); if (v === 'mesec') center(); }
-function center(smooth) {
-  const box = $('months'), b = box.children[month];
-  box.scrollTo({ left: b.offsetLeft - (box.clientWidth - b.offsetWidth) / 2, behavior: smooth && !matchMedia('(prefers-reduced-motion:reduce)').matches ? 'smooth' : 'auto' });
-}
-M.forEach((n, i) => $('months').append(el('button', { type: 'button', onclick: () => { month = i; render(); center(true); } }, n)));
+function go(v) { if (history.state?.sup) history.replaceState(null, ''); view = v; render(); scrollTo(0, 0); }
+const setMonth = m => { month = m; render(); };
+$('prev').onclick = () => setMonth(month - 1);
+$('next').onclick = () => setMonth(month + 1);
+$('pick').onclick = () => open('Izaberi mesec', String(YEAR), el('div', { className: 'pick' }, ...M.map((n, i) => {
+  const s = monthSum(i), b = el('button', { type: 'button', onclick: () => { sheet.close(); setMonth(i); } }, n, el('small', {}, s ? fmt(s) : '–'));
+  if (i === month) b.setAttribute('aria-current', 'true');
+  return b;
+})));
 $('tab-mesec').onclick = () => go('mesec');
 $('tab-godina').onclick = () => go('godina');
 
@@ -533,7 +536,7 @@ function showLogin(note) {
     el('button', { type: 'button', className: 'quiet', onclick: () => {
       if (!mail.value.trim()) { msg.textContent = 'Prvo upiši mejl, pa ponovo dodirni „Zaboravljena lozinka“.'; mail.focus(); return; }
       run(async () => { await sync.forgot(mail.value.trim()); msg.textContent = 'Ako nalog postoji, na mejl je stigao link za novu lozinku.'; }); } }, 'Zaboravljena lozinka'),
-    !account && hasLocal() ? el('button', { type: 'button', className: 'quiet', onclick: () => { writeJson(SKIP, 1); gate(); render(); center(); } }, 'Nastavi bez prijave, samo na ovom telefonu') : null);
+    !account && hasLocal() ? el('button', { type: 'button', className: 'quiet', onclick: () => { writeJson(SKIP, 1); gate(); render(); } }, 'Nastavi bez prijave, samo na ovom telefonu') : null);
 }
 function noAccess() {
   const id = who?.uid || account?.uid || ''; ready = false;
@@ -563,7 +566,7 @@ function connect(u) {
 // Prvi put na ovom telefonu: spaja ono što je već uneto sa onim što je na nalogu.
 function join(u, f) {
   const mine = flatten(data), empty = !Object.keys(f).length;
-  const finish = (ops, d) => { setAccount(u); ready = true; writeJson(SKIP, null); data = d; save(); cloudPush(ops); gate(); render(); center(); };
+  const finish = (ops, d) => { setAccount(u); ready = true; writeJson(SKIP, null); data = d; save(); cloudPush(ops); gate(); render(); };
   if (empty) return finish(mine, data);
   const map = {}, ops = {}; let n = 0, o = Object.keys(f).length;
   for (const k in mine) if (k[0] === 'i' && !f[k]) { const t = Object.keys(f).find(c => c[0] === 'i' && f[c].g === mine[k].g && f[c].n.toLowerCase() === mine[k].n.toLowerCase()); if (t) map[k.slice(2)] = t.slice(2); }
@@ -614,7 +617,7 @@ $('profile').onclick = openProfile;
 addEventListener('storage', e => { if (e.key === ACC) return location.reload();
  if (e.key === KEY) { data = load(); render(); } });
 if (history.state?.sup) { supId = history.state.sup; view = 'dobavljac'; }
-render(); center(); document.fonts?.ready.then(() => center());
+render();
 if (self === top) { navigator.storage?.persist?.(); navigator.serviceWorker?.register('sw.js').catch(() => {}); }
 if (account) startSync().catch(() => {}); // bez interneta radi sa poslednjim podacima
 else if (!(readJson(SKIP) && hasLocal())) { showLogin(); startSync().catch(() => {}); }
