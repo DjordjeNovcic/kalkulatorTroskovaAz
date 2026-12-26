@@ -118,6 +118,12 @@ function render() {
 }
 
 const DAY = 864e5;
+const asking = () => (people || []).filter(p => !p.ok && !p.off);
+function askNotice() {
+  const l = asking(); if (!account || !l.length) return null;
+  return el('section', { className: 'notice', ariaLabel: 'Zahtev za pristup' }, el('b', {}, l.length > 1 ? `Zahtevi za pristup: ${l.length}` : 'Neko traži pristup'), el('p', {}, l.map(p => p.mail).join(', ')),
+    el('div', {}, el('button', { type: 'button', className: 'primary', onclick: openPeople }, 'Pogledaj')));
+}
 function backupNotice() {
   if (self !== top || account || meta.dirty === false || Date.now() < (meta.snooze || 0)) return null;
   const times = Object.values(data.e).flatMap(m => Object.values(m).flat()).map(x => x.d || Date.now());
@@ -135,7 +141,7 @@ async function backup() {
 }
 
 function monthView() {
-  return [backupNotice(), chartCard(false), ...groupsView()].filter(Boolean);
+  return [askNotice(), backupNotice(), chartCard(false), ...groupsView()].filter(Boolean);
 }
 function groupsView() {
   return GROUPS.map(G => {
@@ -486,27 +492,49 @@ function gate(...body) {
   $('gate').replaceChildren(...(body.length ? [el('div', { className: 'wrap' }, el('img', { src: 'azimut-192.png', alt: '', width: 76, height: 76 }), ...body.filter(Boolean))] : []));
 }
 const LOGIN_ERR = { 'auth/invalid-email': 'Mejl nije dobro upisan.', 'auth/network-request-failed': 'Nema interneta. Proveri vezu i probaj ponovo.',
+  'auth/email-already-in-use': 'Ovaj mejl već ima nalog. Vrati se i prijavi se.', 'auth/weak-password': 'Lozinka mora da ima bar 6 znakova.', 'auth/admin-restricted-operation': 'Registracija je isključena u Firebase-u.',
   'auth/too-many-requests': 'Previše pokušaja. Sačekaj nekoliko minuta.', 'auth/user-disabled': 'Ovaj nalog je isključen.',
   'auth/operation-not-allowed': 'U Firebase-u još nije uključena prijava Email/Password.', 'auth/configuration-not-found': 'U Firebase-u još nije uključena prijava Email/Password.' };
-function showLogin(note) {
+let justIn = false; // tek registrovan, pa sigurno još nema pristup
+function showLogin(note, reg) {
   const mail = el('input', { type: 'email', id: 'login-email', name: 'email', value: readJson(MAIL) || '', autocomplete: 'username', autocapitalize: 'none', spellcheck: false });
-  const pass = el('input', { type: 'password', id: 'login-pass', name: 'password', autocomplete: 'current-password', autocapitalize: 'none', spellcheck: false });
+  const pass = el('input', { type: 'password', id: 'login-pass', name: 'password', autocomplete: reg ? 'new-password' : 'current-password', autocapitalize: 'none', spellcheck: false });
   const see = el('button', { type: 'button', className: 'see', ariaLabel: 'Vidi lozinku', onclick: () => {
     const on = pass.type === 'password'; pass.type = on ? 'text' : 'password'; see.textContent = on ? 'Sakrij' : 'Vidi'; see.ariaLabel = on ? 'Sakrij lozinku' : 'Vidi lozinku'; pass.focus(); } }, 'Vidi');
-  const msg = el('p', { className: 'err', role: 'alert' }, note || ''), btn = el('button', { className: 'primary' }, 'Prijavi se');
+  const msg = el('p', { className: 'err', role: 'alert' }, note || ''), btn = el('button', { className: 'primary' }, reg ? 'Registruj se' : 'Prijavi se');
   const run = async f => { msg.textContent = ''; btn.disabled = true; try { await startSync(); await f(); } catch (e) { msg.textContent = LOGIN_ERR[e.code] || (e.code ? 'Mejl ili lozinka nisu tačni.' : 'Nema interneta. Proveri vezu i probaj ponovo.'); } btn.disabled = false; };
-  gate(el('h1', {}, 'Azimut troškovi'),
+  gate(el('h1', {}, reg ? 'Registracija' : 'Azimut troškovi'),
+    reg ? el('p', {}, 'Napravi nalog, a vlasnik ti zatim odobrava pristup.') : null,
     el('form', { noValidate: true, onsubmit: e => { e.preventDefault();
       if (!mail.value.trim() || !pass.value) { msg.textContent = 'Upiši mejl i lozinku.'; return; }
       pass.type = 'password'; see.textContent = 'Vidi'; see.ariaLabel = 'Vidi lozinku';
-      run(async () => { await sync.login(mail.value.trim(), pass.value); writeJson(MAIL, mail.value.trim()); }); } },
-      el('label', { htmlFor: mail.id }, 'Mejl'), mail, el('label', { htmlFor: pass.id }, 'Lozinka'), el('div', { className: 'secret' }, pass, see), msg, btn),
-    el('button', { type: 'button', className: 'quiet', onclick: () => {
+      run(async () => { justIn = !!reg; try { await (reg ? sync.register : sync.login)(mail.value.trim(), pass.value); } catch (e) { justIn = false; throw e; } writeJson(MAIL, mail.value.trim()); }); } },
+      el('label', { htmlFor: mail.id }, 'Mejl'), mail, el('label', { htmlFor: pass.id }, reg ? 'Lozinka, bar 6 znakova' : 'Lozinka'), el('div', { className: 'secret' }, pass, see), msg, btn),
+    el('button', { type: 'button', className: 'swap', onclick: () => showLogin('', !reg) }, reg ? 'Već imaš nalog? Prijavi se' : 'Nemaš nalog? Registruj se'),
+    reg ? null : el('button', { type: 'button', className: 'quiet', onclick: () => {
       if (!mail.value.trim()) { msg.textContent = 'Prvo upiši mejl, pa ponovo dodirni „Zaboravljena lozinka“.'; mail.focus(); return; }
       run(async () => { await sync.forgot(mail.value.trim()); msg.textContent = 'Ako nalog postoji, na mejl je stigao link za novu lozinku.'; }); } }, 'Zaboravljena lozinka'),
-    !account && hasLocal() ? el('button', { type: 'button', className: 'quiet', onclick: () => { writeJson(SKIP, 1); gate(); render(); } }, 'Nastavi bez prijave, samo na ovom telefonu') : null);
+    !reg && !account && hasLocal() ? el('button', { type: 'button', className: 'quiet', onclick: () => { writeJson(SKIP, 1); gate(); render(); } }, 'Nastavi bez prijave, samo na ovom telefonu') : null);
 }
-function noAccess() {
+// Nalog bez pristupa: pošalje zahtev i čeka da ga vlasnik odobri.
+let stopMine = null;
+async function noAccess() {
+  const u = who; ready = false; stopMine?.(); stopMine = null;
+  if (!u) return noRules();
+  const out = el('button', { type: 'button', onclick: doLogout }, 'Odjavi se');
+  gate(el('h1', {}, 'Proveravam pristup…'), el('div', { className: 'tools' }, el('button', { type: 'button', onclick: () => location.reload() }, 'Probaj ponovo'), out));
+  try { if (!await sync.mine(u.uid)) await sync.ask(u.uid, u.email); }
+  catch (e) { if (e.code === 'permission-denied') noRules(); return; }
+  if (who !== u) return;
+  stopMine = sync.watchMine(u.uid, m => {
+    if (m?.ok) { stopMine?.(); stopMine = null; justIn = false; return connect(u); }
+    if (m?.off && account) { setAccount(null); writeJson(KEY, null); writeJson(QUEUE, null); data = fresh(); } // uklonjenoj osobi podaci ne ostaju na telefonu
+    gate(el('h1', {}, m?.off ? 'Nemaš pristup' : 'Čeka se odobrenje'), el('p', {}, el('b', {}, u.email)),
+      el('p', {}, m?.off ? 'Vlasnik je uklonio pristup ovom nalogu. Ako je greška, javi mu da te vrati.' : 'Javi vlasniku da u aplikaciji otvori Moj profil → Ko ima pristup i odobri te. Podaci će se ovde otvoriti sami.'),
+      el('div', { className: 'tools' }, out));
+  }, () => {});
+}
+function noRules() {
   const id = who?.uid || account?.uid || ''; ready = false;
   gate(el('h1', {}, 'Nalog nema pristup'), el('p', {}, 'Prijava je uspela, ali ovaj nalog nije na spisku ljudi koji smeju da otvore podatke. Dodaj ovaj User UID u pravila baze:'),
     el('code', {}, id), el('div', { className: 'tools' },
@@ -514,12 +542,14 @@ function noAccess() {
       el('button', { type: 'button', onclick: () => connect(who) }, 'Probaj ponovo'),
       el('button', { type: 'button', onclick: doLogout }, 'Odjavi se')));
 }
-let who = null, starting = null;
+let who = null, starting = null, people = null, stopPeople = null;
 function startSync() {
   return starting ||= import('./sync.js').then(s => { sync = s; s.user(u => { who = u; if (u) connect(u); else if (!$('login-email') && (account || !$('gate').hidden)) showLogin(account ? 'Prijava je istekla. Prijavi se ponovo.' : ''); }); })
     .catch(e => { starting = null; throw e; });
 }
 function connect(u) {
+  if (justIn) return noAccess();
+  stopMine?.(); stopMine = sync.watchMine(u.uid, m => { if (m && !m.ok) noAccess(); }, () => {}); // primeti i kad vlasnik ukloni pristup dok je aplikacija otvorena
   if (account && account.uid === u.uid) { ready = true; const q = readJson(QUEUE); if (q) { sync.push(q, cloudError); writeJson(QUEUE, null); } gate(); }
   else {
     const slow = el('div', { className: 'tools', hidden: true }, el('p', { className: 'note' }, 'Traje duže nego obično. Proveri internet.'),
@@ -527,6 +557,7 @@ function connect(u) {
     gate(el('h1', {}, 'Učitavam podatke…'), slow); setTimeout(() => { slow.hidden = false; }, 8000);
   }
   let first = !account || account.uid !== u.uid;
+  stopPeople?.(); stopPeople = sync.watchPeople(l => { people = l.sort((a, b) => a.t - b.t); if (ready) { if (view === 'mesec' && !document.querySelector('.item.drag')) render(); if (sheet.open && $('people')) openPeople(); } }, () => { people = null; }); // spisak vidi samo vlasnik
   sync.watch((f, state) => {
     cloud = state; if ($('sync-status')) $('sync-status').textContent = syncText();
     if (first) { if (state.server) { first = false; join(u, f); } return; }
@@ -585,7 +616,42 @@ function openProfile() {
         try { await startSync(); await sync.forgot(account.email); info.textContent = `Link za novu lozinku je poslat na ${account.email}. Ako ga nema, pogledaj i neželjenu poštu.`; }
         catch (e) { info.textContent = LOGIN_ERR[e.code] || 'Slanje nije uspelo. Proveri internet i probaj ponovo.'; }
       } }, 'Promeni lozinku'), info,
+      el('button', { type: 'button', onclick: openPeople }, asking().length ? `Ko ima pristup (${asking().length} čeka)` : 'Ko ima pristup'),
       el('button', { type: 'button', className: 'danger', onclick: openLogout }, 'Odjavi se')));
+}
+/* ---------- ko ima pristup ---------- */
+async function openPeople() {
+  if (!people) {
+    open('Ko ima pristup', account.email, el('p', { id: 'people', className: 'note' }, 'Učitavam…'));
+    let m, old = false; try { await startSync(); m = await sync.mine(account.uid); } catch (e) { old = e.code === 'permission-denied'; if (!old) m = 0; }
+    if (!$('people') || people) return;
+    if (old) return openRules();
+    return $('people').replaceChildren(m === 0 ? 'Nema interneta. Probaj ponovo.' : m ? 'Imaš pristup svim troškovima. Nove ljude odobrava vlasnik.' : 'Spisak još nije stigao. Probaj ponovo za nekoliko sekundi.');
+  }
+  const set = (p, ok) => sync.setPerson(p.uid, ok).catch(() => { sheet.close(); toast('Nije sačuvano. Proveri internet i probaj ponovo.'); });
+  const row = (p, sub, ...b) => el('div', { className: 'person' }, el('div', {}, el('b', {}, p.mail), el('small', {}, sub)), ...b);
+  const btn = (t, cls, p, ok) => el('button', { type: 'button', className: cls, ariaLabel: `${t}: ${p.mail}`, onclick: () => set(p, ok) }, t);
+  const link = location.origin + location.pathname, info = el('p', { className: 'note', role: 'status' });
+  open('Ko ima pristup', 'Odobri samo ljude koje znaš', el('div', { id: 'people' },
+    ...asking().map(p => row(p, 'traži pristup', btn('Odbij', 'quiet', p, false), btn('Odobri', 'primary', p, true))),
+    row({ mail: account.email }, 'vlasnik'),
+    ...people.filter(p => p.ok).map(p => row(p, 'može da unosi, menja i briše', btn('Ukloni', 'danger', p, false))),
+    ...people.filter(p => p.off).map(p => row(p, 'nema pristup', btn('Vrati', 'quiet', p, true))),
+    el('div', { className: 'tools' }, el('p', { className: 'note' }, 'Novu osobu dodaješ tako što joj pošalješ link. Ona se registruje, a ti je odobriš ovde.'),
+      el('button', { type: 'button', onclick: async () => {
+        if (navigator.share) return navigator.share({ title: 'Azimut troškovi', url: link }).catch(() => {});
+        navigator.clipboard.writeText(link).then(() => { info.textContent = 'Link je kopiran.'; }, () => { info.textContent = link; });
+      } }, 'Pošalji link'), info)));
+}
+// Baza još ima stara pravila, pa ne zna za zahteve. Menja ih vlasnik u Firebase-u, jednom.
+function openRules() {
+  let text = ''; const b = el('button', { type: 'button', className: 'primary', disabled: true, onclick: () => navigator.clipboard.writeText(text).then(() => { b.textContent = 'Kopirano'; }, () => { b.textContent = 'Kopiranje nije uspelo'; }) }, 'Kopiraj pravila');
+  fetch('firestore.rules').then(r => r.ok ? r.text() : Promise.reject()).then(t => { text = t.replace('OVDE_NALEPI_SVOJ_USER_UID', account.uid); b.disabled = false; }).catch(() => { b.textContent = 'Nema interneta. Probaj ponovo.'; });
+  open('Uključi registraciju', 'Samo vlasnik, jednom', el('ol', { className: 'steps' },
+    el('li', {}, 'Kopiraj pravila. Tvoj nalog je već upisan u njih kao vlasnik.', el('div', { className: 'tools' }, b)),
+    el('li', {}, 'Otvori ', el('a', { href: 'https://console.firebase.google.com/project/azimut-troskovi/firestore/rules', target: '_blank', rel: 'noopener' }, 'pravila u Firebase-u'), '.'),
+    el('li', {}, 'Obriši sve što tamo piše, nalepi kopirano i dodirni Publish.'),
+    el('li', {}, 'Vrati se ovde posle jednog minuta, pa zatvori i ponovo otvori aplikaciju.')));
 }
 function openLogout() {
   open('Odjaviti se?', account.email,

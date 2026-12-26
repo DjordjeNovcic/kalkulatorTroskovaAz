@@ -1,7 +1,7 @@
 // Prijava i čuvanje na internetu (Firebase). Ko sme da čita i piše određuju pravila u firestore.rules.
 import { initializeApp } from './fb-1/firebase-app.js';
-import { initializeAuth, indexedDBLocalPersistence, browserLocalPersistence, onAuthStateChanged, signInWithEmailAndPassword, sendPasswordResetEmail, signOut, connectAuthEmulator } from './fb-1/firebase-auth.js';
-import { initializeFirestore, persistentLocalCache, persistentMultipleTabManager, collection, doc, onSnapshot, writeBatch, terminate, clearIndexedDbPersistence, connectFirestoreEmulator } from './fb-1/firebase-firestore.js';
+import { initializeAuth, indexedDBLocalPersistence, browserLocalPersistence, onAuthStateChanged, signInWithEmailAndPassword, createUserWithEmailAndPassword, sendPasswordResetEmail, signOut, connectAuthEmulator } from './fb-1/firebase-auth.js';
+import { initializeFirestore, persistentLocalCache, persistentMultipleTabManager, collection, doc, onSnapshot, setDoc, updateDoc, getDocFromServer, writeBatch, terminate, clearIndexedDbPersistence, connectFirestoreEmulator } from './fb-1/firebase-firestore.js';
 
 // Ovo nije tajna: podatke štite prijava i pravila.
 const app = initializeApp({
@@ -23,6 +23,14 @@ const ref = key => doc(db, 'kafici', 'azimut', COL[key[0]], key.slice(2));
 
 export const user = cb => onAuthStateChanged(auth, cb);
 export const login = (mail, pass) => signInWithEmailAndPassword(auth, mail, pass);
+export const register = (mail, pass) => createUserWithEmailAndPassword(auth, mail, pass);
+// Ko ima pristup: { mail, ok: odobren, off: uklonjen, t }. Odobrava samo vlasnik (firestore.rules).
+const people = collection(db, 'kafici', 'azimut', 'clanovi');
+export const mine = uid => getDocFromServer(doc(people, uid)).then(s => s.data() || null);
+export const ask = (uid, mail) => setDoc(doc(people, uid), { mail, ok: false, off: false, t: Date.now() });
+export const watchMine = (uid, cb, onError) => onSnapshot(doc(people, uid), s => cb(s.data() || null), onError);
+export const watchPeople = (cb, onError) => onSnapshot(people, s => cb(s.docs.map(d => ({ uid: d.id, ...d.data() }))), onError);
+export const setPerson = (uid, ok) => updateDoc(doc(people, uid), { ok, off: !ok });
 export const forgot = mail => sendPasswordResetEmail(auth, mail);
 
 // ops: { 'i/<id>' ili 'e/<id>': polja, ili null za brisanje }. Bez interneta čekaju u telefonu.

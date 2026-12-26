@@ -1,13 +1,27 @@
 rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
-    // Samo ljudi sa ovog spiska mogu da vide i menjaju podatke.
-    function clan() {
+    // Vlasnik odobrava ostale u aplikaciji: Moj profil → Ko ima pristup.
+    function vlasnik() {
       return request.auth != null && request.auth.uid in [
         'OVDE_NALEPI_SVOJ_USER_UID'
       ];
     }
+    function clan() {
+      return vlasnik() || (request.auth != null
+        && get(/databases/$(database)/documents/kafici/azimut/clanovi/$(request.auth.uid)).data.ok == true);
+    }
     match /kafici/azimut/stavke/{id} { allow read, write: if clan(); }
     match /kafici/azimut/unosi/{id} { allow read, write: if clan(); }
+    // Ko se registruje može samo da zatraži pristup za sebe, a ne i da ga odobri.
+    match /kafici/azimut/clanovi/{uid} {
+      allow read: if vlasnik() || (request.auth != null && request.auth.uid == uid);
+      allow create: if request.auth != null && request.auth.uid == uid
+        && request.resource.data.keys().hasOnly(['mail', 'ok', 'off', 't'])
+        && request.resource.data.mail == request.auth.token.email
+        && request.resource.data.ok == false && request.resource.data.off == false
+        && request.resource.data.t is number;
+      allow update, delete: if vlasnik();
+    }
   }
 }
