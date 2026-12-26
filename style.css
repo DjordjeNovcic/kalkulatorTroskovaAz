@@ -86,7 +86,7 @@ section>h2{padding-top:14px}
 .cols [aria-current=true]{background:light-dark(#0b7d7817,#45b7b124)}.cols [aria-current=true] .x{color:var(--ink);font-weight:700}
 .grid{position:absolute;left:5px;right:5px;top:0;border-top:1px solid var(--line);font-size:11.5px;color:var(--soft);line-height:1;pointer-events:none}
 .grid:not(.half){top:-17px;padding-bottom:5px;border-top:0;border-bottom:1px solid var(--line)}.grid.half{top:calc(var(--h)/2)}
-.legend{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin-top:10px;padding:10px 0 13px;border-top:1px solid var(--line)}
+.legend{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);gap:8px;margin-top:10px;padding:10px 0 13px;border-top:1px solid var(--line)}
 .legend span{display:flex;align-items:center;gap:6px;font-size:13px;color:var(--soft)}.legend i{flex:none;width:9px;height:9px;border-radius:3px}
 .legend b{display:block;font-weight:650}.legend small{color:var(--soft)}
 
@@ -163,3 +163,4 @@ dialog::backdrop{background:light-dark(#1a1f3680,#000a)}
 #gate form{display:grid;padding-top:2px}#gate label{padding-top:12px}#gate .primary{margin-top:8px}#gate .err{min-height:28px}#gate .quiet{text-align:left;padding:0}
 .secret{position:relative}.secret input{padding-right:76px}.see{position:absolute;right:2px;top:1px;color:var(--link);font-weight:600;padding:0 12px}
 #gate code{background:var(--tint);border:1px solid var(--line);border-radius:8px;padding:12px;font-size:15px;overflow-wrap:anywhere;user-select:all;-webkit-user-select:all}
+:root[data-app=licno]{--c-fix:light-dark(#12958e,#36aaa3);--c-var:light-dark(#4a63d8,#6f83ee)}

@@ -4,6 +4,7 @@ import { initializeAuth, indexedDBLocalPersistence, browserLocalPersistence, onA
 import { initializeFirestore, persistentLocalCache, persistentMultipleTabManager, collection, doc, onSnapshot, setDoc, updateDoc, getDocFromServer, writeBatch, terminate, clearIndexedDbPersistence, connectFirestoreEmulator } from './fb-1/firebase-firestore.js';
 
 // Ovo nije tajna: podatke štite prijava i pravila.
+const OWN = document.documentElement.dataset.app === 'licno'; // licno/: svako ima svoje podatke i odvojenu prijavu
 const app = initializeApp({
   apiKey: 'AIzaSyDIZIJpp-QjFbzy6TaS8FMulAeB6yRn6fc',
   authDomain: 'azimut-troskovi.firebaseapp.com',
@@ -11,7 +12,7 @@ const app = initializeApp({
   storageBucket: 'azimut-troskovi.firebasestorage.app',
   messagingSenderId: '346531503628',
   appId: '1:346531503628:web:91dca5cdfbec3c14015829',
-});
+}, OWN ? 'licno' : undefined);
 const auth = initializeAuth(app, { persistence: [indexedDBLocalPersistence, browserLocalPersistence] });
 auth.languageCode = 'sr';
 const db = initializeFirestore(app, { localCache: persistentLocalCache({ tabManager: persistentMultipleTabManager() }) });
@@ -19,7 +20,8 @@ if (location.hostname === 'localhost') { // samo za probu na računaru
   connectAuthEmulator(auth, 'http://localhost:9099', { disableWarnings: true }); connectFirestoreEmulator(db, 'localhost', 8080);
 }
 const COL = { i: 'stavke', e: 'unosi' };
-const ref = key => doc(db, 'kafici', 'azimut', COL[key[0]], key.slice(2));
+const base = () => OWN ? ['licno', auth.currentUser.uid] : ['kafici', 'azimut'];
+const ref = key => doc(db, ...base(), COL[key[0]], key.slice(2));
 
 export const user = cb => onAuthStateChanged(auth, cb);
 export const login = (mail, pass) => signInWithEmailAndPassword(auth, mail, pass);
@@ -30,6 +32,7 @@ export const mine = uid => getDocFromServer(doc(people, uid)).then(s => s.data()
 export const ask = (uid, mail) => setDoc(doc(people, uid), { mail, ok: false, off: false, t: Date.now() });
 export const watchMine = (uid, cb, onError) => onSnapshot(doc(people, uid), s => cb(s.data() || null), onError);
 export const watchPeople = (cb, onError) => onSnapshot(people, s => cb(s.docs.map(d => ({ uid: d.id, ...d.data() }))), onError);
+export const ownWorks = uid => getDocFromServer(doc(db, 'licno', uid, 'stavke', 'proba')).then(() => true, e => e.code !== 'permission-denied');
 export const setPerson = (uid, ok) => updateDoc(doc(people, uid), { ok, off: !ok });
 export const forgot = mail => sendPasswordResetEmail(auth, mail);
 
@@ -46,7 +49,7 @@ let stop = null;
 export function watch(onData, onError) {
   stop?.();
   const got = {}, info = {}; let timer;
-  const off = Object.entries(COL).map(([k, name]) => onSnapshot(collection(db, 'kafici', 'azimut', name), { includeMetadataChanges: true }, s => {
+  const off = Object.entries(COL).map(([k, name]) => onSnapshot(collection(db, ...base(), name), { includeMetadataChanges: true }, s => {
     // Zapisi čiji id počinje sa „_“ su ostali od starog podsetnika i nisu troškovi.
     got[k] = s.docs.filter(d => d.id[0] !== '_').map(d => [`${k}/${d.id}`, d.data()]); info[k] = s.metadata;
     // Obe zbirke se menjaju zajedno, pa se kratko sačeka i druga.

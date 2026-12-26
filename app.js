@@ -1,7 +1,13 @@
 {
-const YEAR = 2027, KEY = 'azimut-troskovi';
+// Ista aplikacija ima dva lica: Azimut (kafić, zajednički podaci) i licno/ (svako vodi svoje, bez dobavljača).
+const OWN = document.documentElement.dataset.app === 'licno', ROOT = new URL('.', document.currentScript.src).href;
+const PRE = OWN ? 'licno' : 'azimut', NAME = OWN ? 'Moji troškovi' : 'Azimut troškovi', ICON = `${ROOT}${OWN ? 'licno/' : 'azimut-'}192.png`;
+const YEAR = 2027, KEY = PRE + '-troskovi';
 const M = ['Januar','Februar','Mart','April','Maj','Jun','Jul','Avgust','Septembar','Oktobar','Novembar','Decembar'];
-const GROUPS = [
+const GROUPS = OWN ? [
+  { g:'fix', t:'Fiksni troškovi', add:'Dodaj fiksni trošak', name:'Naziv troška', empty:'Troškovi koji su isti svakog meseca, na primer stanarina.' },
+  { g:'var', t:'Ostali troškovi', add:'Dodaj trošak', name:'Naziv troška', empty:'Troškovi koji se menjaju, na primer hrana ili gorivo.' },
+] : [
   { g:'dob', t:'Dobavljači', add:'Dodaj dobavljača', name:'Naziv dobavljača', empty:'Upiši dobavljače jednom i ostaju za sve mesece. Posle samo dodaješ iznose porudžbina.' },
   { g:'fix', t:'Fiksni troškovi', add:'Dodaj fiksni trošak', name:'Naziv troška', empty:'Troškovi koji su isti svakog meseca, na primer zakup.' },
   { g:'var', t:'Varijabilni troškovi', add:'Dodaj varijabilni trošak', name:'Naziv troška', empty:'Troškovi koji se menjaju iz meseca u mesec, na primer struja.' },
@@ -36,6 +42,7 @@ const isDay = v => typeof v === 'string' && /^20\d{2}-(0[1-9]|1[0-2])-(0[1-9]|[1
 const showDate = v => { const [y, m, d] = v.split('-').map(Number); return `${d}. ${m}. ${y}.`; };
 function fresh() {
   const it = (g, ...ns) => ns.map((n, i) => ({ id: g + i, g, n }));
+  if (OWN) return { v: 1, items: [...it('fix', 'Stanarina', 'Internet i telefon'), ...it('var', 'Hrana', 'Računi', 'Gorivo i prevoz', 'Ostalo')], e: {} };
   return { v: 1, items: [...it('fix', 'Zakup', 'Plate', 'Knjigovođa', 'Internet i telefon'), ...it('var', 'Struja', 'Voda i komunalije', 'Popravke', 'Ostalo')], e: {} };
 }
 function valid(d) {
@@ -69,12 +76,12 @@ function clean(d) { // svaki unos mora da ima svoj, jedinstven id
 }
 function load() { try { const d = JSON.parse(localStorage.getItem(KEY)); if (valid(d)) return clean(d); } catch {} return fresh(); }
 // Kada je sačuvana poslednja kopija; važi za ovaj telefon i ne ide u samu kopiju.
-const META = 'azimut-kopija';
+const META = PRE + '-kopija';
 let meta = {}; try { meta = JSON.parse(localStorage.getItem(META)) || {}; } catch {}
 function readJson(k) { try { return JSON.parse(localStorage.getItem(k)); } catch { return null; } }
 function writeJson(k, v) { try { v == null ? localStorage.removeItem(k) : localStorage.setItem(k, JSON.stringify(v)); return true; } catch { return false; } }
 function setMeta(m) { Object.assign(meta, m); try { localStorage.setItem(META, JSON.stringify(meta)); } catch {} }
-let account = readJson('azimut-nalog');
+let account = readJson(PRE + '-nalog');
 let data = load(), saveFailed = false;
 function save() { try { localStorage.setItem(KEY, JSON.stringify(data)); saveFailed = false; setMeta({ dirty: true }); } catch { saveFailed = true; } }
 
@@ -137,7 +144,7 @@ function backupNotice() {
       el('button', { type: 'button', className: 'quiet', onclick: () => { setMeta({ snooze: Date.now() + 3 * DAY }); render(); } }, 'Podseti me kasnije')));
 }
 async function backup() {
-  if (await give(`azimut-kopija-${stamp()}.json`, JSON.stringify(data), 'application/json')) { setMeta({ t: Date.now(), dirty: false, snooze: 0 }); render(); }
+  if (await give(`${PRE}-kopija-${stamp()}.json`, JSON.stringify(data), 'application/json')) { setMeta({ t: Date.now(), dirty: false, snooze: 0 }); render(); }
 }
 
 function monthView() {
@@ -217,7 +224,7 @@ function niceMax(v) { const p = 10 ** Math.floor(Math.log10(v)); return [1, 1.5,
 function short(n) { const f = (x, u) => `${String(Math.round(x * 10) / 10).replace('.', ',')} ${u}`; return n >= 1e6 ? f(n / 1e6, 'mil.') : n >= 1e3 ? f(n / 1e3, 'hilj.') : fmt(n); }
 function chartCard(year) {
   const top = Math.max(...M.map((_, m) => monthSum(m))); if (!top) return null;
-  const max = niceMax(top), names = ['Dobavljači', 'Fiksni', 'Varijabilni'];
+  const max = niceMax(top), names = GROUPS.map(G => G.t.replace(' troškovi', ''));
   const part = g => year ? yearSum(m => groupSum(m, g)) : groupSum(month, g), all = year ? yearSum(monthSum) : monthSum(month);
   const col = (n, m) => {
     const segs = GROUPS.map(G => [G.g, groupSum(m, G.g)]).filter(x => x[1] > 0);
@@ -239,24 +246,24 @@ function chartCard(year) {
 function yearView() {
   const cols = GROUPS.map(x => x.g), cell = n => el('td', {}, n ? fmt(n) : '–');
   const table = el('table', {},
-    el('thead', {}, el('tr', {}, ...['Mesec', 'Dobavljači', 'Fiksni', 'Varijab.', 'Ukupno'].map(t => el('th', { scope: 'col' }, t)))),
+    el('thead', {}, el('tr', {}, ...['Mesec', ...(OWN ? ['Fiksni', 'Ostali'] : ['Dobavljači', 'Fiksni', 'Varijab.']), 'Ukupno'].map(t => el('th', { scope: 'col' }, t)))),
     el('tbody', {}, ...M.map((n, m) => el('tr', { className: m === month ? 'now' : '' },
       el('th', { scope: 'row' }, el('button', { type: 'button', ariaLabel: `Otvori ${n.toLowerCase()}`, onclick: () => { month = m; go('mesec'); } }, n.slice(0, 3))),
       ...cols.map(g => cell(groupSum(m, g))), cell(monthSum(m))))),
     el('tfoot', {}, el('tr', {}, el('th', { scope: 'row' }, 'Zbir'), ...cols.map(g => cell(yearSum(m => groupSum(m, g)))), cell(yearSum(monthSum)))));
-  const tops = items('dob').map(i => ({ id: i.id, n: i.n, s: yearSum(m => itemSum(m, i.id)) })).filter(x => x.s).sort((a, b) => b.s - a.s);
+  const tops = (OWN ? data.items : items('dob')).map(i => ({ id: i.id, n: i.n, s: yearSum(m => itemSum(m, i.id)) })).filter(x => x.s).sort((a, b) => b.s - a.s);
   const out = [chartCard(true), el('section', {}, el('h2', {}, 'Tabela'), table)].filter(Boolean);
-  out.push(el('section', {}, el('div', { className: 'sh' }, el('h2', {}, 'Dobavljači za celu godinu')),
-    ...(tops.length ? tops.map(x => { const i = el('i'); i.style.width = `${Math.max(1, x.s / tops[0].s * 100)}%`; return el('button', { type: 'button', className: 'bar', onclick: () => openSupplier(x.id) }, el('span', {}, el('span', {}, x.n), el('b', {}, fmt(x.s))), i); })
-      : [el('p', { className: 'empty' }, 'Ovde će stajati koliko si ukupno poručio od svakog dobavljača.')])));
+  out.push(el('section', {}, el('div', { className: 'sh' }, el('h2', {}, OWN ? 'Na šta najviše trošiš' : 'Dobavljači za celu godinu')),
+    ...(tops.length ? tops.map(x => { const i = el('i'); i.style.width = `${Math.max(1, x.s / tops[0].s * 100)}%`; return el(OWN ? 'div' : 'button', OWN ? { className: 'bar' } : { type: 'button', className: 'bar', onclick: () => openSupplier(x.id) }, el('span', {}, el('span', {}, x.n), el('b', {}, fmt(x.s))), i); })
+      : [el('p', { className: 'empty' }, OWN ? 'Ovde će stajati zbir za svaki trošak u celoj godini.' : 'Ovde će stajati koliko si ukupno poručio od svakog dobavljača.')])));
   if (self === top) { // preuzimanje fajlova ne radi unutar okvira
     const file = el('input', { type: 'file', accept: '.json,application/json', hidden: true, id: 'restore-file', onchange: e => { restore(e.target.files[0]); e.target.value = ''; } });
     out.push(el('section', {}, el('div', { className: 'sh' }, el('h2', {}, 'Rezervna kopija')),
-      el('p', { className: 'note' }, account ? 'Podaci su sačuvani na nalogu. Kopija ti treba samo ako želiš svoj primerak, za slučaj da neko nešto obriše greškom.' : 'Podaci stoje samo na ovom telefonu. Sačuvaj kopiju jednom mesečno, da ih ne izgubiš ako promeniš telefon.'),
+      el('p', { className: 'note' }, account ? 'Podaci su sačuvani na nalogu. Kopija ti treba samo ako želiš svoj primerak, za slučaj da se nešto obriše greškom.' : 'Podaci stoje samo na ovom telefonu. Sačuvaj kopiju jednom mesečno, da ih ne izgubiš ako promeniš telefon.'),
       el('p', { className: 'note' }, meta.t ? `Poslednja kopija: ${showDate(stamp(new Date(meta.t)))}` : 'Još nema sačuvane kopije.'),
       el('div', { className: 'tools' },
         el('button', { type: 'button', onclick: backup }, 'Sačuvaj kopiju'),
-        el('button', { type: 'button', onclick: () => give(`azimut-${YEAR}.csv`, csv(), 'text/csv') }, 'Izvezi tabelu za Excel'),
+        el('button', { type: 'button', onclick: () => give(`${PRE}-${YEAR}.csv`, csv(), 'text/csv') }, 'Izvezi tabelu za Excel'),
         el('button', { type: 'button', onclick: () => file.click() }, 'Vrati iz kopije'), file)));
   }
   return out;
@@ -466,12 +473,12 @@ async function restore(f) {
       el('div', { className: 'tools' }, el('button', { type: 'button', className: 'danger', onclick: () => {
         sheet.close(); change(() => { data = clean(d); }, 'Podaci su vraćeni iz kopije'); setMeta({ t: Date.now(), dirty: false }); render(); } }, 'Zameni podatke'),
         el('button', { type: 'button', onclick: () => sheet.close() }, 'Odustani'))); }
-  catch { toast('Ovaj fajl nije Azimut kopija. Izaberi fajl „azimut-kopija“.'); }
+  catch { toast(`Ovaj fajl nije kopija iz ove aplikacije. Izaberi fajl „${PRE}-kopija“.`); }
 }
 
 /* ---------- nalog ---------- */
 // ACC: ovaj telefon je povezan sa nalogom. QUEUE: izmene koje još nisu predate bazi.
-const ACC = 'azimut-nalog', QUEUE = 'azimut-red', SKIP = 'azimut-bez-prijave', MAIL = 'azimut-mejl';
+const ACC = PRE + '-nalog', QUEUE = PRE + '-red', SKIP = PRE + '-bez-prijave', MAIL = PRE + '-mejl';
 let sync = null, ready = false, cloud = { server: false, pending: false };
 let fresher = {}, again; // izmene sa ovog telefona koje baza još nije vratila
 function cloudPush(ops) {
@@ -489,7 +496,7 @@ function setAccount(u) { account = u && { uid: u.uid, email: u.email }; writeJso
 function gate(...body) {
   $('gate').hidden = !body.length; document.body.classList.toggle('gated', !!body.length);
   if (body.length && sheet.open) sheet.close();
-  $('gate').replaceChildren(...(body.length ? [el('div', { className: 'wrap' }, el('img', { src: 'azimut-192.png', alt: '', width: 76, height: 76 }), ...body.filter(Boolean))] : []));
+  $('gate').replaceChildren(...(body.length ? [el('div', { className: 'wrap' }, el('img', { src: ICON, alt: '', width: 76, height: 76 }), ...body.filter(Boolean))] : []));
 }
 const LOGIN_ERR = { 'auth/invalid-email': 'Mejl nije dobro upisan.', 'auth/network-request-failed': 'Nema interneta. Proveri vezu i probaj ponovo.',
   'auth/email-already-in-use': 'Ovaj mejl već ima nalog. Vrati se i prijavi se.', 'auth/weak-password': 'Lozinka mora da ima bar 6 znakova.', 'auth/admin-restricted-operation': 'Registracija je isključena u Firebase-u.',
@@ -503,12 +510,12 @@ function showLogin(note, reg) {
     const on = pass.type === 'password'; pass.type = on ? 'text' : 'password'; see.textContent = on ? 'Sakrij' : 'Vidi'; see.ariaLabel = on ? 'Sakrij lozinku' : 'Vidi lozinku'; pass.focus(); } }, 'Vidi');
   const msg = el('p', { className: 'err', role: 'alert' }, note || ''), btn = el('button', { className: 'primary' }, reg ? 'Registruj se' : 'Prijavi se');
   const run = async f => { msg.textContent = ''; btn.disabled = true; try { await startSync(); await f(); } catch (e) { msg.textContent = LOGIN_ERR[e.code] || (e.code ? 'Mejl ili lozinka nisu tačni.' : 'Nema interneta. Proveri vezu i probaj ponovo.'); } btn.disabled = false; };
-  gate(el('h1', {}, reg ? 'Registracija' : 'Azimut troškovi'),
-    reg ? el('p', {}, 'Napravi nalog, a vlasnik ti zatim odobrava pristup.') : null,
+  gate(el('h1', {}, reg ? 'Registracija' : NAME),
+    reg ? el('p', {}, OWN ? 'Imaš svoj nalog i svoje troškove. Drugi korisnici ih ne vide.' : 'Napravi nalog, a vlasnik ti zatim odobrava pristup.') : null,
     el('form', { noValidate: true, onsubmit: e => { e.preventDefault();
       if (!mail.value.trim() || !pass.value) { msg.textContent = 'Upiši mejl i lozinku.'; return; }
       pass.type = 'password'; see.textContent = 'Vidi'; see.ariaLabel = 'Vidi lozinku';
-      run(async () => { justIn = !!reg; try { await (reg ? sync.register : sync.login)(mail.value.trim(), pass.value); } catch (e) { justIn = false; throw e; } writeJson(MAIL, mail.value.trim()); }); } },
+      run(async () => { justIn = !!reg && !OWN; try { await (reg ? sync.register : sync.login)(mail.value.trim(), pass.value); } catch (e) { justIn = false; throw e; } writeJson(MAIL, mail.value.trim()); }); } },
       el('label', { htmlFor: mail.id }, 'Mejl'), mail, el('label', { htmlFor: pass.id }, reg ? 'Lozinka, bar 6 znakova' : 'Lozinka'), el('div', { className: 'secret' }, pass, see), msg, btn),
     el('button', { type: 'button', className: 'swap', onclick: () => showLogin('', !reg) }, reg ? 'Već imaš nalog? Prijavi se' : 'Nemaš nalog? Registruj se'),
     reg ? null : el('button', { type: 'button', className: 'quiet', onclick: () => {
@@ -520,6 +527,8 @@ function showLogin(note, reg) {
 let stopMine = null;
 async function noAccess() {
   const u = who; ready = false; stopMine?.(); stopMine = null;
+  if (OWN) return gate(el('h1', {}, 'Još nije uključeno'), el('p', {}, 'Nalog je napravljen, ali vlasnik aplikacije treba još da uključi ličnu verziju. Probaj ponovo kad ti javi.'),
+    el('div', { className: 'tools' }, el('button', { type: 'button', onclick: () => location.reload() }, 'Probaj ponovo'), el('button', { type: 'button', onclick: doLogout }, 'Odjavi se')));
   if (!u) return noRules();
   const out = el('button', { type: 'button', onclick: doLogout }, 'Odjavi se');
   gate(el('h1', {}, 'Proveravam pristup…'), el('div', { className: 'tools' }, el('button', { type: 'button', onclick: () => location.reload() }, 'Probaj ponovo'), out));
@@ -549,7 +558,8 @@ function startSync() {
 }
 function connect(u) {
   if (justIn) return noAccess();
-  stopMine?.(); stopMine = sync.watchMine(u.uid, m => { if (m && !m.ok) noAccess(); }, () => {}); // primeti i kad vlasnik ukloni pristup dok je aplikacija otvorena
+  if (!OWN) { stopMine?.(); stopMine = sync.watchMine(u.uid, m => { if (m && !m.ok) noAccess(); }, () => {}); // primeti i kad vlasnik ukloni pristup dok je aplikacija otvorena
+  }
   if (account && account.uid === u.uid) { ready = true; const q = readJson(QUEUE); if (q) { sync.push(q, cloudError); writeJson(QUEUE, null); } gate(); }
   else {
     const slow = el('div', { className: 'tools', hidden: true }, el('p', { className: 'note' }, 'Traje duže nego obično. Proveri internet.'),
@@ -557,7 +567,7 @@ function connect(u) {
     gate(el('h1', {}, 'Učitavam podatke…'), slow); setTimeout(() => { slow.hidden = false; }, 8000);
   }
   let first = !account || account.uid !== u.uid;
-  stopPeople?.(); stopPeople = sync.watchPeople(l => { people = l.sort((a, b) => a.t - b.t); if (ready) { if (view === 'mesec' && !document.querySelector('.item.drag')) render(); if (sheet.open && $('people')) openPeople(); } }, () => { people = null; }); // spisak vidi samo vlasnik
+  if (!OWN) stopPeople?.(), stopPeople = sync.watchPeople(l => { people = l.sort((a, b) => a.t - b.t); if (ready) { if (view === 'mesec' && !document.querySelector('.item.drag')) render(); if (sheet.open && $('people')) openPeople(); } }, () => { people = null; }); // spisak vidi samo vlasnik
   sync.watch((f, state) => {
     cloud = state; if ($('sync-status')) $('sync-status').textContent = syncText();
     if (first) { if (state.server) { first = false; join(u, f); } return; }
@@ -581,7 +591,7 @@ function join(u, f) {
   if (!n) return finish({}, unflatten(f));
   gate(el('h1', {}, 'Na ovom telefonu ima unosa kojih nema na nalogu'), el('p', {}, `Broj takvih unosa: ${n}. Šta da uradim sa njima?`),
     el('div', { className: 'tools' }, el('button', { type: 'button', className: 'primary', onclick: () => finish(ops, unflatten(apply(f, ops))) }, 'Dodaj ih na nalog'),
-      el('button', { type: 'button', onclick: () => { writeJson('azimut-pre-naloga', data); finish({}, unflatten(f)); } }, 'Koristi samo podatke sa naloga')));
+      el('button', { type: 'button', onclick: () => { writeJson(PRE + '-pre-naloga', data); finish({}, unflatten(f)); } }, 'Koristi samo podatke sa naloga')));
 }
 function cloudIn(f) {
   // Odgovor baze može da kasni za poslednjom izmenom; ona tada ne sme da nestane sa ekrana.
@@ -616,7 +626,7 @@ function openProfile() {
         try { await startSync(); await sync.forgot(account.email); info.textContent = `Link za novu lozinku je poslat na ${account.email}. Ako ga nema, pogledaj i neželjenu poštu.`; }
         catch (e) { info.textContent = LOGIN_ERR[e.code] || 'Slanje nije uspelo. Proveri internet i probaj ponovo.'; }
       } }, 'Promeni lozinku'), info,
-      el('button', { type: 'button', onclick: openPeople }, asking().length ? `Ko ima pristup (${asking().length} čeka)` : 'Ko ima pristup'),
+      OWN ? '' : el('button', { type: 'button', onclick: openPeople }, asking().length ? `Ko ima pristup (${asking().length} čeka)` : 'Ko ima pristup'),
       el('button', { type: 'button', className: 'danger', onclick: openLogout }, 'Odjavi se')));
 }
 /* ---------- ko ima pristup ---------- */
@@ -639,15 +649,19 @@ async function openPeople() {
     ...people.filter(p => p.off).map(p => row(p, 'nema pristup', btn('Vrati', 'quiet', p, true))),
     el('div', { className: 'tools' }, el('p', { className: 'note' }, 'Novu osobu dodaješ tako što joj pošalješ link. Ona se registruje, a ti je odobriš ovde.'),
       el('button', { type: 'button', onclick: async () => {
-        if (navigator.share) return navigator.share({ title: 'Azimut troškovi', url: link }).catch(() => {});
+        if (navigator.share) return navigator.share({ title: NAME, url: link }).catch(() => {});
         navigator.clipboard.writeText(link).then(() => { info.textContent = 'Link je kopiran.'; }, () => { info.textContent = link; });
       } }, 'Pošalji link'), info)));
+  sync.ownWorks(account.uid).then(ok => { // lična verzija traži novija pravila
+    if (ok || !sheet.open || !info.isConnected) return;
+    info.before(el('p', { className: 'note' }, 'Lična verzija aplikacije još nije uključena. Treba jednom da zameniš pravila.'), el('button', { type: 'button', onclick: openRules }, 'Uključi ličnu verziju'));
+  });
 }
 // Baza još ima stara pravila, pa ne zna za zahteve. Menja ih vlasnik u Firebase-u, jednom.
 function openRules() {
   let text = ''; const b = el('button', { type: 'button', className: 'primary', disabled: true, onclick: () => navigator.clipboard.writeText(text).then(() => { b.textContent = 'Kopirano'; }, () => { b.textContent = 'Kopiranje nije uspelo'; }) }, 'Kopiraj pravila');
-  fetch('firestore.rules').then(r => r.ok ? r.text() : Promise.reject()).then(t => { text = t.replace('OVDE_NALEPI_SVOJ_USER_UID', account.uid); b.disabled = false; }).catch(() => { b.textContent = 'Nema interneta. Probaj ponovo.'; });
-  open('Uključi registraciju', 'Samo vlasnik, jednom', el('ol', { className: 'steps' },
+  fetch(ROOT + 'firestore.rules').then(r => r.ok ? r.text() : Promise.reject()).then(t => { text = t.replace('OVDE_NALEPI_SVOJ_USER_UID', account.uid); b.disabled = false; }).catch(() => { b.textContent = 'Nema interneta. Probaj ponovo.'; });
+  open('Zameni pravila', 'Samo vlasnik, jednom. Uključuje registraciju i ličnu verziju.', el('ol', { className: 'steps' },
     el('li', {}, 'Kopiraj pravila. Tvoj nalog je već upisan u njih kao vlasnik.', el('div', { className: 'tools' }, b)),
     el('li', {}, 'Otvori ', el('a', { href: 'https://console.firebase.google.com/project/azimut-troskovi/firestore/rules', target: '_blank', rel: 'noopener' }, 'pravila u Firebase-u'), '.'),
     el('li', {}, 'Obriši sve što tamo piše, nalepi kopirano i dodirni Publish.'),
@@ -664,10 +678,10 @@ addEventListener('storage', e => { if (e.key === ACC) return location.reload();
  if (e.key === KEY) { data = load(); render(); } });
 if (history.state?.sup) { supId = history.state.sup; view = 'dobavljac'; }
 render();
-if (self === top) { navigator.storage?.persist?.(); navigator.serviceWorker?.register('sw.js').catch(() => {}); }
+if (self === top) { navigator.storage?.persist?.(); navigator.serviceWorker?.register(ROOT + 'sw.js').catch(() => {}); }
 if (account) startSync().catch(() => {}); // bez interneta radi sa poslednjim podacima
 else if (!(readJson(SKIP) && hasLocal())) { // dok se ne proveri da li je telefon već prijavljen, ne prikazuje formu
-  gate(el('h1', {}, 'Azimut troškovi'), el('p', { role: 'status' }, 'Otvaram…'));
+  gate(el('h1', {}, NAME), el('p', { role: 'status' }, 'Otvaram…'));
   startSync().catch(() => showLogin());
 }
 }

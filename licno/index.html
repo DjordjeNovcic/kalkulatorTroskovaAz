@@ -1,0 +1,48 @@
+<!DOCTYPE html>
+<html lang="sr-Latn" data-app="licno">
+<head>
+<meta charset="utf-8">
+<title>Moji troškovi</title>
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#f6f8fa" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#0f1217" media="(prefers-color-scheme: dark)">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Troškovi">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="192.png">
+<link rel="apple-touch-icon" href="180.png">
+<link rel="stylesheet" href="../style.css">
+</head>
+<body>
+<div id="gate" hidden></div>
+<header>
+  <div class="wrap">
+    <div class="top">
+      <h1 id="brand">Troškovi <span>2027</span></h1>
+      <button id="back" type="button" hidden>‹ Nazad</button>
+      <nav aria-label="Prikaz">
+        <button id="tab-mesec" type="button">Mesec</button>
+        <button id="tab-godina" type="button">Godina</button>
+      </nav>
+      <button id="profile" type="button" aria-label="Moj profil"><svg viewBox="0 0 24 24" width="26" height="26" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 20.5c.8-4 4-6 8-6s7.2 2 8 6"/></svg></button>
+    </div>
+    <div class="total"><p id="total-label"></p><strong id="total" aria-live="polite"></strong></div>
+    <div id="months" role="group" aria-label="Mesec">
+      <button id="prev" type="button" aria-label="Prethodni mesec"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg></button>
+      <button id="pick" type="button" aria-haspopup="dialog"><span></span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg></button>
+      <button id="next" type="button" aria-label="Sledeći mesec"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5l7 7-7 7"/></svg></button>
+    </div>
+  </div>
+</header>
+<main class="wrap" id="main"></main>
+
+<dialog id="sheet" tabindex="-1" aria-labelledby="sheet-title">
+  <div class="head"><div><h2 id="sheet-title"></h2><p id="sheet-sub"></p></div>
+    <button type="button" class="quiet" id="sheet-close">Zatvori</button></div>
+  <div id="sheet-body"></div>
+</dialog>
+<div id="toast" role="status" hidden><span></span><button type="button">Vrati</button></div>
+<script src="../app.js"></script>
+</body>
+</html>
