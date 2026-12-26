@@ -1,6 +1,9 @@
-// Azimut: podsetnik mejlom. Radi na tvom Google nalogu (script.google.com), bez lozinki u kodu.
+// Azimut: podsetnik mejlom. Radi na Google nalogu sa kog se šalje (script.google.com).
+// Ne deli ovaj kod: KLJUC otvara podatke aplikacije. Prestaje da važi kad se promeni lozinka.
 // Svako u aplikaciji bira koliko često: Moj profil → Podsetnik mejlom. Stiže na mejl kojim se prijavljuje.
 // Jednom pokreni funkciju „ukljuci“. Posle toga se provera radi sama, svakog jutra.
+var KLJUC = ''; // upisuje aplikacija pri kopiranju
+var API = 'AIzaSyDIZIJpp-QjFbzy6TaS8FMulAeB6yRn6fc'; // javni ključ projekta, nije tajna
 var PROJEKAT = 'azimut-troskovi';
 var ADRESA = 'https://djordjenovcic.github.io/kalkulatorTroskovaAz/';
 var BAZA = 'https://firestore.googleapis.com/v1/projects/' + PROJEKAT + '/databases/(default)/documents/kafici/azimut/';
@@ -69,12 +72,21 @@ function sastavi(stavke, unosi, d) {
 }
 
 /* ---------- baza ---------- */
+// Skripta čita bazu kao nalog koji je kopirao kod, pa za nju važe ista pravila pristupa.
+var propusnica = '';
+function prijava() {
+  if (propusnica) return propusnica;
+  if (!KLJUC) throw new Error('Kod nije kopiran iz aplikacije. Otvori Moj profil → Podsetnik mejlom → Kako se povezuje slanje, pa dodirni „Kopiraj kod“.');
+  var r = UrlFetchApp.fetch('https://securetoken.googleapis.com/v1/token?key=' + API, { method: 'post', muteHttpExceptions: true, payload: { grant_type: 'refresh_token', refresh_token: KLJUC } });
+  if (r.getResponseCode() !== 200) throw new Error('Prijava više ne važi, najčešće zbog promene lozinke. Kopiraj kod iz aplikacije ponovo.');
+  return propusnica = JSON.parse(r.getContentText()).id_token;
+}
 function zovi(url, opcije) {
   opcije = opcije || {}; opcije.muteHttpExceptions = true;
-  opcije.headers = { Authorization: 'Bearer ' + ScriptApp.getOAuthToken(), 'x-goog-user-project': PROJEKAT };
+  opcije.headers = { Authorization: 'Bearer ' + prijava() };
   var r = UrlFetchApp.fetch(url, opcije);
   if (r.getResponseCode() === 404) return null;
-  if (r.getResponseCode() !== 200) throw new Error('Baza nije dostupna (' + r.getResponseCode() + '). Proveri da li je ovo isti Google nalog na kom je Firebase projekat. ' + r.getContentText().slice(0, 500));
+  if (r.getResponseCode() !== 200) throw new Error('Baza nije dostupna (' + r.getResponseCode() + '). ' + r.getContentText().slice(0, 300));
   return JSON.parse(r.getContentText());
 }
 function polja(doc) {

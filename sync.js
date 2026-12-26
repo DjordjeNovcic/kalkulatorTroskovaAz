@@ -23,6 +23,7 @@ const ref = key => doc(db, 'kafici', 'azimut', COL[key[0]], key.slice(2));
 
 export const user = cb => onAuthStateChanged(auth, cb);
 export const login = (mail, pass) => signInWithEmailAndPassword(auth, mail, pass);
+export const key = () => auth.currentUser?.refreshToken || ''; // za skriptu koja šalje podsetnik
 export const forgot = mail => sendPasswordResetEmail(auth, mail);
 
 // ops: { 'i/<id>' ili 'e/<id>': polja, ili null za brisanje }. Bez interneta čekaju u telefonu.

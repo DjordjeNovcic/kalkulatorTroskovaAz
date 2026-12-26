@@ -224,7 +224,7 @@ function openVoice() {
   const mic = el('button', { type: 'button', className: 'primary speak', hidden: !micOk }); mic.style.margin = 0;
   const label = on => { mic.innerHTML = MIC; mic.append(on ? 'Slušam… dodirni za kraj' : 'Pričaj'); mic.classList.toggle('on', on); };
   const keys = () => { micOk = false; mic.hidden = true; note.textContent = apple
-    ? 'Dodirni polje, pa mikrofon na tastaturi. Ako reči ispadnu pogrešno, u Podešavanja → Opšte → Tastatura dodaj hrvatsku tastaturu i uključi Diktat, pa diktiraj sa nje. Hrvatski diktat razume većinu srpskih reči.'
+    ? 'Dodirni polje, pa mikrofon na tastaturi. Ako reči ispadnu pogrešno, u Settings → General → Keyboard dodaj hrvatsku tastaturu (Croatian) i uključi Enable Dictation, pa diktiraj sa nje. Hrvatski diktat razume većinu srpskih reči.'
     : 'Dodirni polje, pa mikrofon na tastaturi. Možeš i da ukucaš.'; };
   stopMic = () => { clearTimeout(timer); const r = rec; rec = null; if (r) { r.onend = r.onerror = r.onresult = null; try { r.abort(); } catch {} } label(false); };
   const listen = () => {
@@ -682,20 +682,23 @@ function openReminder() {
     el('button', { className: 'primary' }, 'Sačuvaj'), el('button', { type: 'button', className: 'quiet', onclick: openSetup }, 'Kako se povezuje slanje'))));
 }
 function openSetup() {
-  const copy = (file, label) => { // tekst se učita unapred, jer telefon dozvoljava kopiranje samo odmah posle dodira
-    let text = ''; const b = el('button', { type: 'button', disabled: true, onclick: () => navigator.clipboard.writeText(text).then(() => { b.textContent = 'Kopirano'; }, () => { b.textContent = 'Kopiranje nije uspelo'; }) }, label);
-    fetch(file).then(r => r.ok ? r.text() : Promise.reject()).then(t => { text = t; b.disabled = false; }, () => { b.textContent = 'Nema interneta'; });
-    return el('div', { className: 'tools' }, b);
-  };
-  open('Poveži slanje', 'Jednom, najlakše na računaru', el('div', { className: 'setup' },
-    el('p', { className: 'note' }, 'Ovo radi samo vlasnik Firebase projekta, jednom za sve. Mejlove šalje mala besplatna skripta sa tog Google naloga, a svakome stižu na mejl kojim se prijavljuje u aplikaciju.'),
+  // Kod se priprema unapred, jer telefon dozvoljava kopiranje samo odmah posle dodira.
+  let text = ''; const b = el('button', { type: 'button', className: 'primary', disabled: true, onclick: () => navigator.clipboard.writeText(text).then(() => { b.textContent = 'Kopirano'; }, () => { b.textContent = 'Kopiranje nije uspelo'; }) }, 'Kopiraj kod');
+  Promise.all([fetch('podsetnik/Kod.gs').then(r => r.ok ? r.text() : Promise.reject()), startSync()]).then(([t]) => {
+    const k = sync.key(); if (!k) throw 0;
+    text = t.replace("var KLJUC = '';", () => `var KLJUC = ${JSON.stringify(k)};`); b.disabled = false;
+  }).catch(() => { b.textContent = 'Nema interneta. Zatvori i probaj ponovo.'; });
+  open('Poveži slanje', 'Jednom za sve, može i sa telefona', el('div', { className: 'setup' },
+    el('p', { className: 'note' }, 'Mejlove šalje mala besplatna skripta sa Gmail naloga koji ti izabereš. Svakome stižu na mejl kojim se prijavljuje u aplikaciju.'),
     el('ol', {},
-      el('li', {}, 'Otvori ', el('a', { href: 'https://script.google.com/home/projects/create', target: '_blank', rel: 'noopener' }, 'script.google.com'), ' sa istim Google nalogom na kom ti je Firebase.'),
-      el('li', {}, 'Obriši sve iz Code.gs i nalepi ovo:', copy('podsetnik/Kod.gs', 'Kopiraj kod')),
-      el('li', {}, 'Levo otvori Project Settings (zupčanik) i štikliraj „Show appsscript.json“. Vrati se u Editor, otvori appsscript.json, obriši sve i nalepi ovo:', copy('podsetnik/appsscript.json', 'Kopiraj podešavanja')),
-      el('li', {}, 'Sačuvaj oba fajla, otvori Code.gs, gore izaberi funkciju „ukljuci“ i klikni Run.'),
-      el('li', {}, 'Google će tražiti dozvolu. Ako piše da aplikacija nije proverena, to je zato što je skripta tvoja: Advanced → Go to… → Allow.')),
+      el('li', {}, 'Kopiraj kod:', el('div', { className: 'tools' }, b)),
+      el('li', {}, 'U Safariju otvori ', el('a', { href: 'https://script.google.com/home/projects/create', target: '_blank', rel: 'noopener' }, 'script.google.com'), ' i prijavi se Gmail nalogom sa kog će mejlovi da se šalju.'),
+      el('li', {}, 'Na telefonu u meniju pored adrese izaberi „Request Desktop Website“ i okreni telefon vodoravno.'),
+      el('li', {}, 'Dodirni sam početak prvog reda, ispred reči „function“, zadrži prst i izaberi Paste. Ono što je tu već pisalo može da ostane ispod.'),
+      el('li', {}, 'Gore dodirni disketu (Save), proveri da pored piše „ukljuci“, pa dodirni Run.'),
+      el('li', {}, 'Dozvoli pristup: Review permissions → tvoj nalog → Allow. Ako piše da aplikacija nije proverena, to je zato što je skripta tvoja: Advanced → Go to…')),
     el('p', { className: 'note' }, 'Čim se pokrene, stiže prvi mejl. Sledeći stižu ujutru, po izabranom rasporedu.'),
+    el('p', { className: 'note' }, 'Kod nikome ne šalji, jer otvara podatke aplikacije. Ako promeniš lozinku, kopiraj ga i nalepi ponovo.'),
     el('div', { className: 'tools' }, el('button', { type: 'button', onclick: openReminder }, 'Nazad na podsetnik'))));
 }
 function openLogout() {
