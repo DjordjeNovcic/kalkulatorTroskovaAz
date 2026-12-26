@@ -20,7 +20,7 @@ function el(tag, props = {}, ...kids) {
   return e;
 }
 
-const ICONS = { edit: 'M4 20l1-4.5L16.5 4a2 2 0 0 1 2.8 0l.7.7a2 2 0 0 1 0 2.8L8.5 19 4 20zM14.5 6l3.5 3.5', x: 'M6 6l12 12M18 6L6 18' };
+const ICONS = { edit: 'M4 20l1-4.5L16.5 4a2 2 0 0 1 2.8 0l.7.7a2 2 0 0 1 0 2.8L8.5 19 4 20zM14.5 6l3.5 3.5', x: 'M6 6l12 12M18 6L6 18', grip: 'M5 8h14M5 12h14M5 16h14' };
 function iconBtn(icon, label, onclick) {
   const b = el('button', { type: 'button', className: `icon ${icon}`, ariaLabel: label, onclick });
   b.innerHTML = `<svg viewBox="0 0 24 24" width="21" height="21" aria-hidden="true"><path d="${ICONS[icon]}"/></svg>`;
@@ -29,13 +29,16 @@ function iconBtn(icon, label, onclick) {
 
 /* ---------- podaci ---------- */
 // { v, items:[{id,g,n}], e:{ '2027-01': { itemId:[{id,a,d}] } } }
+// on = datum porudžbine 'YYYY-MM-DD' (samo dobavljači), d = trenutak unosa
+const isDate = v => typeof v === 'string' && new RegExp(`^${YEAR}-(0[1-9]|1[0-2])-(0[1-9]|[12]\\d|3[01])$`).test(v);
+const showDate = v => { const [y, m, d] = v.split('-').map(Number); return `${d}. ${m}. ${y}.`; };
 function fresh() {
   const it = (g, ...ns) => ns.map((n, i) => ({ id: g + i, g, n }));
   return { v: 1, items: [...it('fix', 'Zakup', 'Plate', 'Knjigovođa', 'Internet i telefon'), ...it('var', 'Struja', 'Voda i komunalije', 'Popravke', 'Ostalo')], e: {} };
 }
 function valid(d) {
   return d && Array.isArray(d.items) && d.items.every(i => i && typeof i.id === 'string' && typeof i.n === 'string' && GROUPS.some(x => x.g === i.g))
-    && d.e && typeof d.e === 'object' && Object.values(d.e).every(m => m && typeof m === 'object' && Object.values(m).every(l => Array.isArray(l) && l.every(x => x && Number.isFinite(x.a))));
+    && d.e && typeof d.e === 'object' && Object.values(d.e).every(m => m && typeof m === 'object' && Object.values(m).every(l => Array.isArray(l) && l.every(x => x && Number.isFinite(x.a) && (x.on == null || isDate(x.on)))));
 }
 function load() { try { const d = JSON.parse(localStorage.getItem(KEY)); if (valid(d)) return d; } catch {} return fresh(); }
 let data = load(), saveFailed = false;
@@ -47,8 +50,8 @@ const items = g => data.items.filter(i => i.g === g);
 const groupSum = (m, g) => items(g).reduce((s, i) => s + itemSum(m, i.id), 0);
 const monthSum = m => GROUPS.reduce((s, x) => s + groupSum(m, x.g), 0);
 const yearSum = f => M.reduce((s, _, m) => s + f(m), 0);
-function addEntry(m, id, a) {
-  ((data.e[mk(m)] ||= {})[id] ||= []).push({ id: uid(), a, d: Date.now() });
+function addEntry(m, id, a, on) {
+  ((data.e[mk(m)] ||= {})[id] ||= []).push({ id: uid(), a, d: Date.now(), ...(on && { on }) });
 }
 
 /* ---------- prikaz ---------- */
@@ -89,7 +92,7 @@ function monthView() {
       canCopy ? el('button', { type: 'button', className: 'copy', onclick: copyFixed }, `Prepiši iznose za ${M[prev].toLowerCase()} (${fmt(groupSum(prev, 'fix'))})`) : null,
       ...list.map(i => {
         const n = entries(month, i.id).length;
-        return el('div', { className: 'item' },
+        return el('div', { className: 'item', id: `item-${i.id}` }, grip(i, G.g),
           el('button', { type: 'button', className: 'row', onclick: () => G.g === 'dob' ? openSupplier(i.id) : openItem(i.id) },
             el('span', {}, i.n), n ? el('span', { className: 'amt' }, fmt(itemSum(month, i.id))) : el('span', { className: 'none' }, 'Upiši')),
           iconBtn('edit', `Promeni naziv: ${i.n}`, () => openName(G, i)),
@@ -97,6 +100,51 @@ function monthView() {
       }),
       el('button', { type: 'button', className: 'add', onclick: () => openName(G) }, `+ ${G.add}`));
   });
+}
+
+/* ---------- prevlačenje gore-dole ---------- */
+function reorder(g, ids) {
+  const sorted = ids.map(id => data.items.find(i => i.id === id));
+  let k = 0;
+  change(() => { data.items = data.items.map(i => i.g === g ? sorted[k++] : i); });
+}
+function grip(it, g) {
+  const b = iconBtn('grip', `Pomeri: ${it.n}. Prevuci ili koristi strelice gore i dole.`, null);
+  b.onkeydown = e => {
+    const step = { ArrowUp: -1, ArrowDown: 1 }[e.key]; if (!step) return;
+    e.preventDefault();
+    const ids = items(g).map(i => i.id), at = ids.indexOf(it.id), to = at + step;
+    if (to < 0 || to >= ids.length) return;
+    ids.splice(to, 0, ids.splice(at, 1)[0]); reorder(g, ids);
+    $(`item-${it.id}`).firstElementChild.focus();
+  };
+  b.onpointerdown = e => {
+    if (e.button || !e.isPrimary) return;
+    e.preventDefault();
+    const row = b.parentElement, pid = e.pointerId, grab = e.clientY + scrollY - row.offsetTop, order = () => items(g).map(i => $(`item-${i.id}`));
+    let y = e.clientY, raf;
+    b.setPointerCapture(pid); row.classList.add('drag');
+    const near = (r, way) => { const s = r[way]; return s?.classList.contains('item') ? s : null; };
+    // Pomeraju se susedi oko reda koji se vuče, da prst ne izgubi hvat.
+    const place = () => {
+      const top = y + scrollY - grab; let s;
+      while ((s = near(row, 'previousElementSibling')) && top < s.offsetTop + s.offsetHeight / 2) row.after(s);
+      while ((s = near(row, 'nextElementSibling')) && top + row.offsetHeight > s.offsetTop + s.offsetHeight / 2) row.before(s);
+      const rows = order(), min = Math.min(...rows.map(r => r.offsetTop)), max = Math.max(...rows.map(r => r.offsetTop + r.offsetHeight)) - row.offsetHeight;
+      row.style.transform = `translateY(${Math.max(min, Math.min(max, top)) - row.offsetTop}px)`;
+    };
+    const tick = () => { const d = y < 70 ? -8 : y > innerHeight - 70 ? 8 : 0; if (d) { scrollBy(0, d); place(); } raf = requestAnimationFrame(tick); };
+    const move = ev => { if (ev.pointerId === pid) { y = ev.clientY; place(); } };
+    const end = ev => {
+      if (ev.pointerId !== pid) return;
+      cancelAnimationFrame(raf); b.onpointermove = b.onpointerup = b.onpointercancel = null;
+      const ids = order().sort((p, q) => p.offsetTop - q.offsetTop).map(r => r.id.slice(5));
+      if (ev.type === 'pointerup' && ids.join() !== items(g).map(i => i.id).join()) reorder(g, ids); else render();
+    };
+    b.onpointermove = move; b.onpointerup = b.onpointercancel = end;
+    raf = requestAnimationFrame(tick);
+  };
+  return b;
 }
 
 function yearView() {
@@ -126,29 +174,53 @@ function yearView() {
 
 // Stranica dobavljača: unos i sve porudžbine u godini, najnoviji mesec prvi.
 function supplierView(it) {
-  const inp = moneyInput(), err = amountError(inp);
-  const sel = el('select', { id: 'entry-month', ariaLabel: 'Mesec', onchange: () => { month = +sel.value; } }, ...M.map((n, i) => el('option', { value: i }, n)));
-  sel.value = month;
-  const form = el('form', { onsubmit: e => {
-    e.preventDefault(); const a = digits(inp.value);
-    if (!a) { err.hidden = false; inp.focus(); return; }
-    change(() => addEntry(month, it.id, a), `Dodato ${fmt(a)} za ${M[month].toLowerCase()}`);
-  } }, el('label', { htmlFor: 'amount' }, 'Nova porudžbina (RSD)'), el('div', { className: 'stackline' }, inp, sel, el('button', { className: 'primary' }, 'Dodaj')), err);
+  const form = orderForm('new', 0, orderDate(), 'Dodaj', (a, on) => {
+    lastDate = on; month = +on.slice(5, 7) - 1;
+    change(() => addEntry(month, it.id, a, on), `Dodato ${fmt(a)}, ${showDate(on)}`);
+  });
   let last = month; M.forEach((_, m) => { if (m > last && entries(m, it.id).length) last = m; });
   const table = el('table', { className: 'hist' });
   for (let m = last; m >= 0; m--) {
     const list = entries(m, it.id);
     table.append(el('tbody', {},
       el('tr', {}, el('th', { scope: 'rowgroup' }, M[m]), el('td', { className: 'm' }, list.length ? fmt(itemSum(m, it.id)) : '–'), el('td')),
-      ...[...list].reverse().map(x => el('tr', {}, el('td', { className: 'd' }, entered(x)), el('td', {}, fmt(x.a)),
+      ...[...list].sort((a, b) => (b.on || '').localeCompare(a.on || '') || (b.d || 0) - (a.d || 0)).map(x => el('tr', {}, el('td', { className: 'd' }, el('button', { type: 'button', ariaLabel: `Izmeni porudžbinu ${fmt(x.a)}`, onclick: () => openOrder(it, m, x) }, x.on ? showDate(x.on) : 'Upiši datum')), el('td', {}, fmt(x.a)),
         el('td', {}, iconBtn('x', `Obriši ${fmt(x.a)}, ${M[m].toLowerCase()}`, () =>
           change(() => { data.e[mk(m)][it.id] = list.filter(y => y !== x); }, `Obrisano ${fmt(x.a)}`)))))));
   }
   return [form, el('section', {}, el('div', { className: 'sh' }, el('h2', {}, 'Sve porudžbine')), table)];
 }
+// Ponuđeni datum: poslednji upisani, pa današnji; ako nijedan nije u izabranom mesecu, bira se ručno.
+let lastDate = '';
+function orderDate() { return [lastDate, stamp()].find(v => v.startsWith(mk(month))) || ''; }
+function orderForm(pre, amount, date, button, ok) {
+  const inp = moneyInput(`${pre}-amount`), day = el('input', { type: 'date', id: `${pre}-date`, min: `${YEAR}-01-01`, max: `${YEAR}-12-31`, value: date });
+  if (amount) inp.value = fmt(amount);
+  const err = el('p', { className: 'err', hidden: true, role: 'alert' });
+  const fail = (msg, f) => { err.textContent = msg; err.hidden = false; f.focus(); };
+  for (const f of [inp, day]) f.addEventListener('input', () => err.hidden = true);
+  return el('form', { noValidate: true, onsubmit: e => {
+    e.preventDefault(); const a = digits(inp.value);
+    if (!a) return fail('Upiši iznos veći od nule.', inp);
+    if (!isDate(day.value)) return fail(day.value ? `Datum mora biti u ${YEAR}. godini.` : 'Izaberi datum porudžbine.', day);
+    ok(a, day.value);
+  } }, el('div', { className: 'stackline' },
+    el('div', {}, el('label', { htmlFor: inp.id }, 'Iznos (RSD)'), inp),
+    el('div', {}, el('label', { htmlFor: day.id }, 'Datum'), day),
+    el('button', { className: 'primary' }, button)), err);
+}
+function openOrder(it, m, x) {
+  open('Izmeni porudžbinu', it.n, orderForm('edit', x.a, x.on || '', 'Sačuvaj', (a, on) => {
+    sheet.close();
+    change(() => { // datum iz drugog meseca premešta porudžbinu u taj mesec
+      data.e[mk(m)][it.id] = entries(m, it.id).filter(y => y.id !== x.id);
+      ((data.e[on.slice(0, 7)] ||= {})[it.id] ||= []).push({ ...x, a, on });
+    }, 'Porudžbina je izmenjena');
+  }));
+}
 const entered = x => { if (!x.d) return ''; const d = new Date(x.d); return `uneto ${d.getDate()}. ${d.getMonth() + 1}.`; };
-function moneyInput() {
-  const inp = el('input', { type: 'text', id: 'amount', className: 'money', inputMode: 'numeric', autocomplete: 'off', placeholder: '0' });
+function moneyInput(id = 'amount') {
+  const inp = el('input', { type: 'text', id, className: 'money', inputMode: 'numeric', autocomplete: 'off', placeholder: '0' });
   inp.oninput = () => { const v = digits(inp.value); inp.value = v ? fmt(v) : ''; };
   return inp;
 }
