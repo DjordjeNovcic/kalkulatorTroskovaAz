@@ -238,7 +238,6 @@ function yearView() {
   out.push(el('section', {}, el('div', { className: 'sh' }, el('h2', {}, 'Dobavljači za celu godinu')),
     ...(tops.length ? tops.map(x => { const i = el('i'); i.style.width = `${Math.max(1, x.s / tops[0].s * 100)}%`; return el('button', { type: 'button', className: 'bar', onclick: () => openSupplier(x.id) }, el('span', {}, el('span', {}, x.n), el('b', {}, fmt(x.s))), i); })
       : [el('p', { className: 'empty' }, 'Ovde će stajati koliko si ukupno poručio od svakog dobavljača.')])));
-  out.push(accountSection());
   if (self === top) { // preuzimanje fajlova ne radi unutar okvira
     const file = el('input', { type: 'file', accept: '.json,application/json', hidden: true, id: 'restore-file', onchange: e => { restore(e.target.files[0]); e.target.value = ''; } });
     out.push(el('section', {}, el('div', { className: 'sh' }, el('h2', {}, 'Rezervna kopija')),
@@ -554,11 +553,11 @@ function connect(u) {
   else gate(el('h1', {}, 'Učitavam podatke…'));
   let first = !account || account.uid !== u.uid;
   sync.watch((f, state) => {
-    const was = cloud; cloud = state;
+    cloud = state; if ($('sync-status')) $('sync-status').textContent = syncText();
     if (first) { if (state.server) { first = false; join(u, f); } return; }
     if (!ready) return;
     if (document.querySelector('.item.drag')) { setTimeout(() => cloudIn(f), 1500); return; }
-    if (!cloudIn(f) && view === 'godina' && (was.server !== state.server || was.pending !== state.pending)) render();
+    cloudIn(f);
   }, e => e.code === 'permission-denied' ? noAccess() : toast('Veza sa nalogom je prekinuta. Zatvori i ponovo otvori aplikaciju.'));
 }
 // Prvi put na ovom telefonu: spaja ono što je već uneto sa onim što je na nalogu.
@@ -585,20 +584,32 @@ function cloudIn(f) {
   return true;
 }
 async function doLogout() {
+  try { await startSync(); } catch { sheet.close(); toast('Odjava nije uspela. Proveri internet i probaj ponovo.'); return; }
   const known = account; ready = false;
   if (known) { setAccount(null); writeJson(KEY, null); writeJson(QUEUE, null); }
   try { await sync.logout(); } finally { location.reload(); }
 }
-function accountSection() {
-  if (!account) return el('section', {}, el('div', { className: 'sh' }, el('h2', {}, 'Nalog')), el('p', { className: 'note' }, 'Prijavi se da podaci budu sačuvani na internetu i isti na svim telefonima.'),
+const waiting = () => cloud.pending || !!readJson(QUEUE);
+const syncText = () => waiting() ? 'Ima izmena koje čekaju internet.' : cloud.server ? 'Sve je sačuvano na nalogu.' : 'Nema veze. Izmene se šalju kad se internet vrati.';
+function openProfile() {
+  if (!account) return open('Moj profil', 'Nisi prijavljen', el('p', { className: 'note' }, 'Podaci su samo na ovom telefonu. Prijavi se da budu sačuvani na internetu i isti na svim telefonima.'),
     el('div', { className: 'tools' }, el('button', { type: 'button', onclick: () => showLogin() }, 'Prijavi se')));
-  const waiting = cloud.pending || !!readJson(QUEUE);
-  return el('section', {}, el('div', { className: 'sh' }, el('h2', {}, 'Nalog')),
-    el('p', { className: 'note' }, `${account.email}. ${waiting ? 'Ima izmena koje čekaju internet.' : cloud.server ? 'Sve je sačuvano na nalogu.' : 'Nema veze. Izmene se šalju kad se internet vrati.'}`),
-    el('div', { className: 'tools' }, el('button', { type: 'button', onclick: () => open('Odjaviti se?', account.email,
-      el('p', { className: waiting ? 'err' : 'note' }, waiting ? 'Neke izmene još nisu poslate i odjavom bi se izgubile. Sačekaj internet, pa se onda odjavi.' : 'Podaci ostaju na nalogu, a brišu se sa ovog telefona.'),
-      el('div', { className: 'tools' }, el('button', { type: 'button', className: 'danger', onclick: doLogout }, 'Odjavi se'), el('button', { type: 'button', onclick: () => sheet.close() }, 'Odustani'))) }, 'Odjavi se')));
+  const info = el('p', { className: 'note', role: 'status' });
+  open('Moj profil', account.email, el('p', { id: 'sync-status', className: 'status' }, syncText()),
+    el('div', { className: 'tools' },
+      el('button', { type: 'button', onclick: async () => {
+        info.textContent = 'Šaljem…';
+        try { await startSync(); await sync.forgot(account.email); info.textContent = `Link za novu lozinku je poslat na ${account.email}. Ako ga nema, pogledaj i neželjenu poštu.`; }
+        catch (e) { info.textContent = LOGIN_ERR[e.code] || 'Slanje nije uspelo. Proveri internet i probaj ponovo.'; }
+      } }, 'Promeni lozinku'), info,
+      el('button', { type: 'button', className: 'danger', onclick: openLogout }, 'Odjavi se')));
 }
+function openLogout() {
+  open('Odjaviti se?', account.email,
+    el('p', { className: waiting() ? 'err' : 'note' }, waiting() ? 'Neke izmene još nisu poslate i odjavom bi se izgubile. Sačekaj internet, pa se onda odjavi.' : 'Podaci ostaju na nalogu, a brišu se sa ovog telefona.'),
+    el('div', { className: 'tools' }, el('button', { type: 'button', className: 'danger', onclick: doLogout }, 'Odjavi se'), el('button', { type: 'button', onclick: openProfile }, 'Odustani')));
+}
+$('profile').onclick = openProfile;
 
 addEventListener('storage', e => { if (e.key === ACC) return location.reload();
  if (e.key === KEY) { data = load(); render(); } });

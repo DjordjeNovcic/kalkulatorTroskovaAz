@@ -17,8 +17,10 @@ header{background:var(--band);color:#fff;padding-top:calc(10px + env(safe-area-i
 .top{display:flex;justify-content:space-between;align-items:center}
 h1{font-size:21px;font-weight:800}h1 span{font-weight:400;opacity:.8}
 nav{display:flex;background:#07343c;border-radius:12px;padding:3px}
-nav button{padding:0 16px;border-radius:9px;font-weight:600}
+nav button{padding:0 13px;border-radius:9px;font-weight:600}
 nav button[aria-pressed=true]{background:#fff;color:#0b4650}
+#profile{flex:none;width:44px;padding:0;margin:0 -8px 0 4px;display:grid;place-items:center}#profile svg{fill:none;stroke:#fff;stroke-width:2;stroke-linecap:round}
+nav{margin-left:auto}.status{padding-top:16px;font-weight:600}
 #back{font-weight:700;font-size:18px;padding:0 12px 0 0}
 .total{padding:18px 0 10px}
 .total p{font-size:16px;color:#c4dddc}
@@ -49,6 +51,7 @@ h2{font-size:21px;font-weight:800;line-height:1.15}
 .row .none{font-weight:500;color:var(--red)}
 @media(hover:hover){.row:hover{background:var(--field)}}
 .add{color:var(--red);font-weight:700;padding:0;min-height:50px}
+.tools .note:empty{display:none}
 .under{display:flex;justify-content:space-between;align-items:center;gap:12px}.under .quiet{padding:0;white-space:nowrap}.add{text-align:left}
 .empty{color:var(--soft);padding:14px 0 2px;max-width:42ch}
 .copy{display:block;width:100%;margin-top:12px;background:var(--field);border-radius:12px;font-weight:600;padding:12px 14px}
