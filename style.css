@@ -19,6 +19,7 @@ h1{font-size:21px;font-weight:800}h1 span{font-weight:400;opacity:.8}
 nav{display:flex;background:#07343c;border-radius:12px;padding:3px}
 nav button{padding:0 16px;border-radius:9px;font-weight:600}
 nav button[aria-pressed=true]{background:#fff;color:#0b4650}
+#back{font-weight:700;font-size:18px;padding:0 12px 0 0}
 .total{padding:18px 0 10px}
 .total p{font-size:16px;color:#c4dddc}
 .total strong{display:block;font-size:clamp(42px,13vw,64px);line-height:1.05;font-weight:800;letter-spacing:-.02em}
@@ -60,6 +61,15 @@ tfoot th,tfoot td{font-weight:800;border-bottom:0;border-top:2px solid var(--ink
 .bar{padding:11px 0;border-bottom:1px solid var(--line)}
 .bar div{display:flex;justify-content:space-between;gap:14px}.bar b{white-space:nowrap}
 .bar i{display:block;height:7px;margin-top:6px;background:var(--needle);border-radius:0 4px 4px 0}
+.total p.big{font-size:23px;font-weight:700;color:#fff;overflow-wrap:anywhere}
+button.bar{display:block;width:100%;text-align:left}.bar span{display:flex;justify-content:space-between;gap:14px}
+select{font:inherit;font-weight:600;color:inherit;height:58px;border:2px solid var(--line);border-radius:12px;background:var(--field);padding:0 10px;flex:0 1 auto}
+.stackline{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:10px}.stackline .primary{grid-column:1/-1}
+.hist td,.hist th{font-size:17px;letter-spacing:0;height:48px}
+.hist td:last-child{width:40px}.hist tbody tr:first-child>*{background:var(--field)}
+.hist tbody tr:first-child th{padding-left:10px;font-weight:800}.hist .m{font-weight:800;padding-right:0}
+.hist .d{text-align:left;color:var(--soft);font-size:15px;padding-left:10px}
+.hist .icon{margin-left:auto;margin-right:-8px}
 .tools{display:grid;gap:10px;padding-top:12px}
 .tools button{background:var(--field);border-radius:12px;font-weight:600;min-height:50px}
 .note{color:var(--soft);font-size:15px;padding-top:10px;max-width:60ch}
