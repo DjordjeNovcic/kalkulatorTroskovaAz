@@ -1,0 +1,41 @@
+<!DOCTYPE html>
+<html lang="sr-Latn">
+<head>
+<meta charset="utf-8">
+<title>Azimut troškovi</title>
+<meta name="claude:search" content="Aplikacija za praćenje mesečnih troškova kafića Azimut u 2027. Bira se mesec, upisuju se iznosi za dobavljače, fiksne i varijabilne troškove, a zbir se računa sam. Ima i godišnju tabelu po mesecima. Petrolej zaglavlje sa trakom meseci nalik kompasu.">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#0b4650">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Azimut">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="icon-180.png">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header>
+  <div class="wrap">
+    <div class="top">
+      <h1>Azimut <span>2027</span></h1>
+      <nav aria-label="Prikaz">
+        <button id="tab-mesec" type="button">Mesec</button>
+        <button id="tab-godina" type="button">Godina</button>
+      </nav>
+    </div>
+    <div class="total"><p id="total-label"></p><strong id="total" aria-live="polite"></strong></div>
+  </div>
+  <div id="months" role="group" aria-label="Izaberi mesec"></div>
+</header>
+<main class="wrap" id="main"></main>
+
+<dialog id="sheet" aria-labelledby="sheet-title">
+  <div class="head"><div><h2 id="sheet-title"></h2><p id="sheet-sub"></p></div>
+    <button type="button" class="quiet" id="sheet-close">Zatvori</button></div>
+  <div id="sheet-body"></div>
+</dialog>
+<div id="toast" role="status" hidden><span></span><button type="button">Vrati</button></div>
+<script src="app.js"></script>
+</body>
+</html>
