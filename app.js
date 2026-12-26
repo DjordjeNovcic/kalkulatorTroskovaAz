@@ -31,7 +31,7 @@ function iconBtn(icon, label, onclick) {
 // { v, items:[{id,g,n}], e:{ '2027-01': { itemId:[{id,a,d}] } } }
 // on = datum porudžbine 'YYYY-MM-DD' (samo dobavljači), d = trenutak unosa
 const isDate = v => typeof v === 'string' && new RegExp(`^${YEAR}-(0[1-9]|1[0-2])-(0[1-9]|[12]\\d|3[01])$`).test(v);
-// paid = plaćeno, due = rok plaćanja (može i posle 2027)
+// paid = plaćeno; due = rok iz starije verzije, čuva se ali se ne prikazuje
 const isDay = v => typeof v === 'string' && /^20\d{2}-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])$/.test(v);
 const showDate = v => { const [y, m, d] = v.split('-').map(Number); return `${d}. ${m}. ${y}.`; };
 function fresh() {
@@ -85,7 +85,6 @@ const groupSum = (m, g) => items(g).reduce((s, i) => s + itemSum(m, i.id), 0);
 const monthSum = m => GROUPS.reduce((s, x) => s + groupSum(m, x.g), 0);
 const yearSum = f => M.reduce((s, _, m) => s + f(m), 0);
 const unpaid = id => M.flatMap((_, m) => entries(m, id)).filter(x => !x.paid);
-const late = x => !x.paid && x.due && x.due < stamp();
 function addEntry(m, id, a, extra) {
   ((data.e[mk(m)] ||= {})[id] ||= []).push({ id: uid(), a, d: Date.now(), ...extra });
 }
@@ -136,7 +135,7 @@ async function backup() {
 }
 
 function monthView() {
-  return [backupNotice(), chartCard(false), ...groupsView()].filter(Boolean);
+  return [backupNotice(), speakBtn(), chartCard(false), ...groupsView()].filter(Boolean);
 }
 function groupsView() {
   return GROUPS.map(G => {
@@ -207,6 +206,72 @@ function grip(it, g) {
   return b;
 }
 
+/* ---------- unos glasom ---------- */
+const MIC = '<svg class="mic" viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg>';
+function speakBtn() {
+  const b = el('button', { type: 'button', className: 'primary speak', onclick: () => openVoice() });
+  b.innerHTML = MIC; b.append('Reci trošak'); return b;
+}
+const Speech = window.SpeechRecognition || window.webkitSpeechRecognition;
+const apple = /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+// Na iPhone-u mikrofon sa stranice ne radi pouzdano kad je aplikacija otvorena sa početnog ekrana; tada se diktira preko tastature.
+let micOk = !!Speech && !(apple && (navigator.standalone || matchMedia('(display-mode: standalone)').matches));
+let stopMic = () => {};
+function openVoice() {
+  let parse = null, item = '', rec = null, timer;
+  const txt = el('textarea', { id: 'voice-text', placeholder: 'Mlekara osamnaest hiljada, plaćeno', autocomplete: 'off', spellcheck: false });
+  const note = el('p', { className: 'note', role: 'status' }), out = el('div', {});
+  const mic = el('button', { type: 'button', className: 'primary speak', hidden: !micOk }); mic.style.margin = 0;
+  const label = on => { mic.innerHTML = MIC; mic.append(on ? 'Slušam… dodirni za kraj' : 'Pričaj'); mic.classList.toggle('on', on); };
+  const keys = () => { micOk = false; mic.hidden = true; note.textContent = apple
+    ? 'Dodirni polje, pa mikrofon na tastaturi. Ako reči ispadnu pogrešno, u Podešavanja → Opšte → Tastatura dodaj hrvatsku tastaturu i uključi Diktat, pa diktiraj sa nje. Hrvatski diktat razume većinu srpskih reči.'
+    : 'Dodirni polje, pa mikrofon na tastaturi. Možeš i da ukucaš.'; };
+  stopMic = () => { clearTimeout(timer); const r = rec; rec = null; if (r) { r.onend = r.onerror = r.onresult = null; try { r.abort(); } catch {} } label(false); };
+  const listen = () => {
+    stopMic(); const r = rec = new Speech(); let heard = false;
+    r.lang = apple ? 'hr-HR' : 'sr-RS'; r.interimResults = true;
+    r.onresult = e => { heard = true; clearTimeout(timer); txt.value = [...e.results].map(x => x[0].transcript).join(' ').trim(); read(); };
+    r.onend = () => { stopMic(); if (!heard) note.textContent = 'Ništa se nije čulo. Probaj ponovo ili ukucaj.'; };
+    r.onerror = e => { stopMic();
+      if (e.error === 'no-speech' || e.error === 'aborted') note.textContent = 'Ništa se nije čulo. Probaj ponovo ili ukucaj.';
+      else if (e.error === 'not-allowed') { keys(); note.textContent = 'Mikrofon nije dozvoljen. Dozvoli ga u podešavanjima pregledača, ili diktiraj preko tastature.'; }
+      else if (e.error === 'network') note.textContent = 'Za mikrofon treba internet. Možeš da ukucaš.';
+      else keys(); };
+    timer = setTimeout(() => { stopMic(); keys(); }, 12000); // neki telefoni upale mikrofon, a nikad ne jave rezultat
+    note.textContent = 'Reci ko, koliko i da li je plaćeno.'; label(true);
+    try { r.start(); } catch { stopMic(); keys(); }
+  };
+  mic.onclick = () => { if (rec) { const r = rec; label(false); r.stop(); } else listen(); };
+  const read = () => { if (!parse) return; if (!txt.value.trim()) { out.replaceChildren(); return; } const r = parse(txt.value, data.items, YEAR); item = r.item || ''; form(r); };
+  function form(r) {
+    const it = data.items.find(i => i.id === item);
+    const pick = el('select', { id: 'voice-item', onchange: () => { item = pick.value; form({ ...r, amount: digits($('voice-amount')?.value || '') || r.amount }); } },
+      el('option', { value: '' }, 'Izaberi sa spiska'),
+      ...GROUPS.map(G => { const g = el('optgroup', {}, ...items(G.g).map(i => el('option', { value: i.id }, i.n))); g.label = G.t; return g; }));
+    pick.value = item;
+    const kids = [el('div', {}, el('label', { htmlFor: pick.id }, 'Za šta'), pick)];
+    const done = (msg, fn) => { sheet.close(); change(fn, msg); };
+    if (!it) kids.push(el('p', { className: 'note' }, 'Naziv nije na spisku. Izaberi ga, ili ga prvo dodaj na početnom ekranu.'));
+    else if (it.g === 'dob') {
+      if (r.on && !isDate(r.on)) kids.push(el('p', { className: 'err' }, `Datum ${showDate(r.on)} nije u ${YEAR}. Izaberi drugi.`));
+      kids.push(orderForm('voice', { a: r.amount, on: r.on ? (isDate(r.on) ? r.on : '') : orderDate(), paid: r.paid }, 'Dodaj', (a, extra) => {
+        lastDate = extra.on; done(`${it.n}: dodato ${fmt(a)}, ${showDate(extra.on)}`, () => addEntry(+extra.on.slice(5, 7) - 1, it.id, a, extra)); }));
+    } else {
+      const m = r.on && isDate(r.on) ? +r.on.slice(5, 7) - 1 : month, inp = moneyInput('voice-amount'), err = amountError(inp);
+      if (r.amount) inp.value = fmt(r.amount);
+      kids.push(el('form', { onsubmit: e => { e.preventDefault(); const a = digits(inp.value); if (!a) { err.hidden = false; inp.focus(); return; }
+        done(`${it.n}: dodato ${fmt(a)}, ${M[m].toLowerCase()}`, () => addEntry(m, it.id, a)); } },
+        el('label', { htmlFor: inp.id }, `Iznos za ${M[m].toLowerCase()} (RSD)`), el('div', { className: 'line' }, inp, el('button', { className: 'primary' }, 'Dodaj')), err));
+    }
+    out.replaceChildren(...kids);
+  }
+  txt.oninput = read;
+  open('Reci trošak', 'Proveri pre dodavanja', el('div', { className: 'voice' }, mic, el('label', { htmlFor: txt.id, hidden: true }, 'Tekst'), txt, note, out));
+  import('./voice.js').then(v => { parse = v.parseVoice; read(); }, () => { note.textContent = 'Otvaranje nije uspelo. Proveri internet i probaj ponovo.'; });
+  label(false);
+  if (micOk) listen(); else { keys(); txt.focus(); }
+}
+
 /* ---------- grafikon: 12 meseci, složeni po grupama ---------- */
 function niceMax(v) { const p = 10 ** Math.floor(Math.log10(v)); return [1, 1.5, 2, 3, 4, 5, 6, 8, 10].find(k => k * p >= v) * p; }
 function short(n) { const f = (x, u) => `${String(Math.round(x * 10) / 10).replace('.', ',')} ${u}`; return n >= 1e6 ? f(n / 1e6, 'mil.') : n >= 1e3 ? f(n / 1e3, 'hilj.') : fmt(n); }
@@ -265,8 +330,7 @@ function supplierView(it) {
     change(() => addEntry(+on.slice(5, 7) - 1, it.id, a, extra), `${it.n}: dodato ${fmt(a)}, ${showDate(on)}`);
     history.state?.sup ? history.back() : go('mesec'); // nazad odakle je dobavljač otvoren
   });
-  const box = supForm?.id === it.id ? supForm.box : scanBox(form);
-  supForm = { id: it.id, form, box };
+  supForm = { id: it.id, form };
   const owed = unpaid(it.id);
   let last = month; M.forEach((_, m) => { if (m > last && entries(m, it.id).length) last = m; });
   const table = el('table', { className: 'hist' });
@@ -274,52 +338,14 @@ function supplierView(it) {
     const list = entries(m, it.id);
     table.append(el('tbody', {},
       el('tr', {}, el('th', { scope: 'rowgroup', colSpan: 2 }, M[m]), el('td', { className: 'm' }, list.length ? fmt(itemSum(m, it.id)) : '–'), el('td')),
-      ...[...list].sort((a, b) => (b.on || '').localeCompare(a.on || '') || (b.d || 0) - (a.d || 0)).map(x => el('tr', {}, el('td', { className: 'd' }, el('button', { type: 'button', ariaLabel: `Izmeni porudžbinu ${fmt(x.a)}`, onclick: () => openOrder(it, m, x) }, x.on ? showDate(x.on) : 'Upiši datum', x.due && !x.paid ? el('small', { className: late(x) ? 'late' : '' }, `${late(x) ? 'kasni, rok' : 'rok'} ${showDate(x.due).slice(0, -6)}`) : null)),
+      ...[...list].sort((a, b) => (b.on || '').localeCompare(a.on || '') || (b.d || 0) - (a.d || 0)).map(x => el('tr', {}, el('td', { className: 'd' }, el('button', { type: 'button', ariaLabel: `Izmeni porudžbinu ${fmt(x.a)}`, onclick: () => openOrder(it, m, x) }, x.on ? showDate(x.on) : 'Upiši datum')),
         el('td', { className: 'p' }, paidBox(`paid-${x.id}`, !!x.paid, v => change(() => { x.paid = v; }, v ? `Plaćeno ${fmt(x.a)}` : `Nije plaćeno ${fmt(x.a)}`))), el('td', {}, fmt(x.a)),
         el('td', {}, iconBtn('x', `Obriši ${fmt(x.a)}, ${M[m].toLowerCase()}`, () =>
           change(() => { data.e[mk(m)][it.id] = entries(m, it.id).filter(y => y.id !== x.id); }, `Obrisano ${fmt(x.a)}`)))))));
   }
   return [
-    el('section', { className: 'scan-card' }, box, form), el('section', {}, el('div', { className: 'sh' }, el('h2', {}, 'Sve porudžbine'),
+    el('section', { className: 'order' }, form), el('section', {}, el('div', { className: 'sh' }, el('h2', {}, 'Sve porudžbine'),
       owed.length > 1 ? el('button', { type: 'button', className: 'allpaid', onclick: () => change(() => owed.forEach(x => { x.paid = true; }), 'Sve je označeno kao plaćeno') }, 'Sve plaćeno') : null), table)];
-}
-/* ---------- slikanje računa ---------- */
-let scanNo = 0;
-function scanBox(form) {
-  const [amt, day, , due] = form.querySelectorAll('input');
-  const out = el('div', { className: 'scan-out', role: 'status' });
-  const buttons = [['Slikaj račun', 'scan-camera', true], ['Iz galerije', 'scan-gallery', false]].map(([label, id, cam]) => {
-    const f = el('input', { type: 'file', accept: 'image/*', hidden: true, id, onchange: () => { const x = f.files[0]; f.value = ''; if (x) read(x); } });
-    if (cam) f.setAttribute('capture', 'environment');
-    return [f, el('button', { type: 'button', onclick: () => f.click() }, label)];
-  }).flat();
-  async function read(file) {
-    const no = ++scanNo, live = () => no === scanNo && out.isConnected;
-    const say = t => { if (live()) out.replaceChildren(el('p', { className: 'note' }, t)); };
-    say('Otvaram sliku…');
-    try {
-      const { scan } = await import('./scan.js');
-      const r = await scan(file, say);
-      if (live()) show(r);
-    } catch (e) {
-      say(e.message === 'image' ? 'Ova slika ne može da se otvori. Probaj drugu.' : 'Čitanje nije uspelo. Proveri internet i probaj ponovo, ili upiši iznos ručno.');
-    }
-  }
-  function show(r) {
-    const [first, ...rest] = r.amounts, ok = r.date && isDate(r.date);
-    amt.value = first ? fmt(first) : ''; day.value = ok ? r.date : '';
-    due.value = r.due && (!ok || r.due >= r.date) ? r.due : '';
-    amt.dispatchEvent(new Event('input')); // sklanja staru grešku
-    const other = r.date && !ok ? r.date.split('-').map(Number) : null;
-    out.replaceChildren(...[
-      el('div', { className: 'scan-res' }, r.thumb, el('div', {},
-        el('b', {}, !first ? 'Iznos nije pronađen. Upiši ga ručno.' : r.sure ? 'Pročitano. Proveri pre dodavanja.' : 'Nisam siguran u iznos. Uporedi sa računom.'),
-        ok ? null : el('p', { className: 'err' }, other ? `Datum na računu je ${other[2]}. ${other[1]}. ${other[0]}, a aplikacija je za ${YEAR}.` : 'Datum nije pronađen. Izaberi ga.'))),
-      rest.length ? el('p', { className: 'note' }, 'Ako iznos nije dobar, izaberi drugi sa računa:') : null,
-      rest.length ? el('div', { className: 'chips' }, ...r.amounts.map(a => el('button', { type: 'button', onclick: () => { amt.value = fmt(a); } }, fmt(a)))) : null,
-    ].filter(Boolean));
-  }
-  return el('div', { className: 'scan' }, el('div', { className: 'scan-btns' }, ...buttons), out);
 }
 
 function paidBox(id, checked, onchange) {
@@ -332,25 +358,20 @@ let lastDate = '', supForm = null;
 function orderDate() { return [lastDate, stamp()].find(v => v.startsWith(mk(month))) || ''; }
 function orderForm(pre, x, button, ok) {
   const inp = moneyInput(`${pre}-amount`), day = el('input', { type: 'date', id: `${pre}-date`, min: `${YEAR}-01-01`, max: `${YEAR}-12-31`, value: x.on || '' });
-  const due = el('input', { type: 'date', id: `${pre}-due`, value: x.due || '' });
-  const dueBox = el('div', { hidden: !!x.paid }, el('label', { htmlFor: due.id }, 'Rok, ako ga ima'), due);
-  const paid = paidBox(`${pre}-paid`, !!x.paid, v => { dueBox.hidden = v; });
+  const paid = paidBox(`${pre}-paid`, !!x.paid);
   if (x.a) inp.value = fmt(x.a);
   const err = el('p', { className: 'err', hidden: true, role: 'alert' });
   const fail = (msg, f) => { err.textContent = msg; err.hidden = false; f.focus(); };
-  for (const f of [inp, day, due, paid]) f.addEventListener('input', () => err.hidden = true);
+  for (const f of [inp, day, paid]) f.addEventListener('input', () => err.hidden = true);
   return el('form', { noValidate: true, onsubmit: e => {
     e.preventDefault(); const a = digits(inp.value);
     if (!a) return fail('Upiši iznos veći od nule.', inp);
     if (!isDate(day.value)) return fail(day.value ? `Datum mora biti u ${YEAR}. godini.` : 'Izaberi datum porudžbine.', day);
-    const isPaid = paid.firstChild.checked;
-    if (!isPaid && due.value && !isDay(due.value)) return fail('Proveri rok plaćanja.', due);
-    if (!isPaid && due.value && due.value < day.value) return fail('Rok ne može biti pre datuma porudžbine.', due);
-    ok(a, { on: day.value, paid: isPaid, due: isPaid ? x.due || null : due.value || null });
+    ok(a, { on: day.value, paid: paid.firstChild.checked });
   } }, el('div', { className: 'stackline' },
     el('div', {}, el('label', { htmlFor: inp.id }, 'Iznos (RSD)'), inp),
     el('div', {}, el('label', { htmlFor: day.id }, 'Datum'), day),
-    paid, dueBox,
+    paid,
     el('button', { className: 'primary' }, button)), err);
 }
 function openOrder(it, m, x) {
@@ -428,6 +449,7 @@ function open(title, sub, ...body) {
   if (!sheet.open) sheet.showModal();
   sheet.focus(); // da pregledač ne uokviri dugme „Zatvori“
 }
+sheet.addEventListener('close', () => stopMic());
 $('sheet-close').onclick = () => sheet.close();
 sheet.onclick = e => { if (e.target === sheet) { const r = sheet.getBoundingClientRect(); if (e.clientY < r.top || e.clientY > r.bottom || e.clientX < r.left || e.clientX > r.right) sheet.close(); } };
 
@@ -512,8 +534,10 @@ async function restore(f) {
 // ACC: ovaj telefon je povezan sa nalogom. QUEUE: izmene koje još nisu predate bazi.
 const ACC = 'azimut-nalog', QUEUE = 'azimut-red', SKIP = 'azimut-bez-prijave', MAIL = 'azimut-mejl';
 let sync = null, ready = false, cloud = { server: false, pending: false };
+let fresher = {}, again; // izmene sa ovog telefona koje baza još nije vratila
 function cloudPush(ops) {
   if (!account || !Object.keys(ops).length) return;
+  for (const k in ops) if (k[2] !== '_') fresher[k] = { v: ops[k], t: Date.now() };
   if (ready) return sync.push(ops, cloudError);
   writeJson(QUEUE, { ...readJson(QUEUE), ...ops });
 }
@@ -571,7 +595,7 @@ function connect(u) {
   }
   let first = !account || account.uid !== u.uid;
   sync.watch((f, state) => {
-    cloud = state; if ($('sync-status')) $('sync-status').textContent = syncText();
+    cloud = state; if ($('remind-state')) $('remind-state').textContent = remindText(); if ($('sync-status')) $('sync-status').textContent = syncText();
     if (first) { if (state.server) { first = false; join(u, f); } return; }
     if (!ready) return;
     if (document.querySelector('.item.drag')) { setTimeout(() => cloudIn(f), 1500); return; }
@@ -596,6 +620,14 @@ function join(u, f) {
       el('button', { type: 'button', onclick: () => { writeJson('azimut-pre-naloga', data); finish({}, unflatten(f)); } }, 'Koristi samo podatke sa naloga')));
 }
 function cloudIn(f) {
+  // Odgovor baze može da kasni za poslednjom izmenom; ona tada ne sme da nestane sa ekrana.
+  const base = f; f = { ...f }; clearTimeout(again);
+  for (const k in fresher) {
+    const { v, t } = fresher[k];
+    if (Date.now() - t > 3000 || (v ? same(v, f[k]) : !f[k])) delete fresher[k];
+    else v ? f[k] = v : delete f[k];
+  }
+  if (Object.keys(fresher).length) again = setTimeout(() => cloudIn(base), 3100);
   if (!Object.keys(diff(flatten(data), f)).length) return false;
   data = unflatten(f); save();
   const act = document.activeElement; render(); if (act?.isConnected && act !== document.activeElement) act.focus({ preventScroll: true });
@@ -620,7 +652,53 @@ function openProfile() {
         try { await startSync(); await sync.forgot(account.email); info.textContent = `Link za novu lozinku je poslat na ${account.email}. Ako ga nema, pogledaj i neželjenu poštu.`; }
         catch (e) { info.textContent = LOGIN_ERR[e.code] || 'Slanje nije uspelo. Proveri internet i probaj ponovo.'; }
       } }, 'Promeni lozinku'), info,
+      el('button', { type: 'button', onclick: openReminder }, 'Podsetnik mejlom'),
       el('button', { type: 'button', className: 'danger', onclick: openLogout }, 'Odjavi se')));
+}
+/* ---------- podsetnik mejlom ---------- */
+// Izbor stoji u bazi; mejl šalje skripta iz fascikle podsetnik/ na vlasnikovom Google nalogu.
+const EVERY = [[7, 'Svake nedelje'], [14, 'Na dve nedelje'], [30, 'Jednom mesečno']];
+const connected = () => Date.now() - (cloud.extra?._podsetnik_stanje?.radi || 0) < 3 * DAY;
+function remindText() {
+  const s = cloud.extra?._podsetnik_stanje;
+  if (!s?.radi) return 'Slanje još nije povezano. Potrebno je samo jednom.';
+  if (!connected()) return 'Slanje se nije javilo više od 3 dana. Poveži ga ponovo.';
+  return s.last ? `Povezano. Poslednji mejl: ${showDate(s.last)}` : 'Povezano. Prvi mejl stiže sledećeg jutra.';
+}
+function openReminder() {
+  if (!cloud.extra) return open('Podsetnik mejlom', '', el('p', { className: 'note' }, 'Podaci sa naloga još nisu učitani. Proveri internet i probaj ponovo.'));
+  const p = cloud.extra._podsetnik || {};
+  const often = el('select', { id: 'remind-every' }, el('option', { value: '0' }, 'Isključeno'), ...EVERY.map(([v, t]) => el('option', { value: String(v) }, t)));
+  often.value = p.on ? String(p.every) : p.mail ? '0' : '7';
+  const mail = el('input', { type: 'email', id: 'remind-mail', value: p.mail || account.email, autocapitalize: 'none', spellcheck: false });
+  const err = el('p', { className: 'err', hidden: true, role: 'alert' }, 'Mejl nije dobro upisan.'); mail.oninput = () => err.hidden = true;
+  open('Podsetnik mejlom', 'Šta nije plaćeno i koliki su troškovi', el('form', { noValidate: true, onsubmit: e => {
+    e.preventDefault(); const to = mail.value.trim(), n = +often.value;
+    if (!/^[^\s@,;]+@[^\s@,;]+\.[^\s@,;]+$/.test(to)) { err.hidden = false; mail.focus(); return; }
+    cloudPush({ 'i/_podsetnik': { on: !!n, every: n || p.every || 7, mail: to } });
+    if (n && !connected()) return openSetup();
+    sheet.close(); toast(n ? 'Podsetnik je sačuvan' : 'Podsetnik je isključen');
+  } }, el('div', { className: 'voice' },
+    el('div', {}, el('label', { htmlFor: often.id }, 'Koliko često'), often), el('div', {}, el('label', { htmlFor: mail.id }, 'Na mejl'), mail), err,
+    el('p', { id: 'remind-state', className: 'note' }, remindText()),
+    el('button', { className: 'primary' }, 'Sačuvaj'), el('button', { type: 'button', className: 'quiet', onclick: openSetup }, 'Kako se povezuje slanje'))));
+}
+function openSetup() {
+  const copy = (file, label) => { // tekst se učita unapred, jer telefon dozvoljava kopiranje samo odmah posle dodira
+    let text = ''; const b = el('button', { type: 'button', disabled: true, onclick: () => navigator.clipboard.writeText(text).then(() => { b.textContent = 'Kopirano'; }, () => { b.textContent = 'Kopiranje nije uspelo'; }) }, label);
+    fetch(file).then(r => r.ok ? r.text() : Promise.reject()).then(t => { text = t; b.disabled = false; }, () => { b.textContent = 'Nema interneta'; });
+    return el('div', { className: 'tools' }, b);
+  };
+  open('Poveži slanje', 'Jednom, najlakše na računaru', el('div', { className: 'setup' },
+    el('p', { className: 'note' }, 'Mejl šalje mala skripta na tvom Google nalogu. Besplatna je i nema lozinki u njoj. Izbor je sačuvan.'),
+    el('ol', {},
+      el('li', {}, 'Otvori ', el('a', { href: 'https://script.google.com/home/projects/create', target: '_blank', rel: 'noopener' }, 'script.google.com'), ' sa istim Google nalogom na kom ti je Firebase.'),
+      el('li', {}, 'Obriši sve iz Code.gs i nalepi ovo:', copy('podsetnik/Kod.gs', 'Kopiraj kod')),
+      el('li', {}, 'Levo otvori Project Settings (zupčanik) i štikliraj „Show appsscript.json“. Vrati se u Editor, otvori appsscript.json, obriši sve i nalepi ovo:', copy('podsetnik/appsscript.json', 'Kopiraj podešavanja')),
+      el('li', {}, 'Sačuvaj oba fajla, otvori Code.gs, gore izaberi funkciju „ukljuci“ i klikni Run.'),
+      el('li', {}, 'Google će tražiti dozvolu. Ako piše da aplikacija nije proverena, to je zato što je skripta tvoja: Advanced → Go to… → Allow.')),
+    el('p', { className: 'note' }, 'Čim se pokrene, stiže prvi mejl. Sledeći stižu ujutru, po izabranom rasporedu.'),
+    el('div', { className: 'tools' }, el('button', { type: 'button', onclick: openReminder }, 'Nazad na podsetnik'))));
 }
 function openLogout() {
   open('Odjaviti se?', account.email,

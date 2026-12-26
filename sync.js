@@ -37,13 +37,15 @@ export function push(ops, onError) {
 let stop = null;
 export function watch(onData, onError) {
   stop?.();
-  const got = {}, info = {}; let timer;
+  const got = {}, info = {}; let timer, extra = {};
   const off = Object.entries(COL).map(([k, name]) => onSnapshot(collection(db, 'kafici', 'azimut', name), { includeMetadataChanges: true }, s => {
-    got[k] = s.docs.map(d => [`${k}/${d.id}`, d.data()]); info[k] = s.metadata;
+    // Zapisi čiji id počinje sa „_“ su podešavanja, a ne troškovi.
+    if (k === 'i') extra = Object.fromEntries(s.docs.filter(d => d.id[0] === '_').map(d => [d.id, d.data()]));
+    got[k] = s.docs.filter(d => d.id[0] !== '_').map(d => [`${k}/${d.id}`, d.data()]); info[k] = s.metadata;
     // Obe zbirke se menjaju zajedno, pa se kratko sačeka i druga.
     clearTimeout(timer);
     if (got.i && got.e) timer = setTimeout(() => onData(Object.fromEntries([...got.i, ...got.e]), {
-      server: !info.i.fromCache && !info.e.fromCache, pending: info.i.hasPendingWrites || info.e.hasPendingWrites }), 30);
+      server: !info.i.fromCache && !info.e.fromCache, pending: info.i.hasPendingWrites || info.e.hasPendingWrites, extra }), 30);
   }, onError));
   stop = () => { clearTimeout(timer); off.forEach(f => f()); stop = null; };
 }
