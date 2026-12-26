@@ -23,7 +23,6 @@ const ref = key => doc(db, 'kafici', 'azimut', COL[key[0]], key.slice(2));
 
 export const user = cb => onAuthStateChanged(auth, cb);
 export const login = (mail, pass) => signInWithEmailAndPassword(auth, mail, pass);
-export const key = () => auth.currentUser?.refreshToken || ''; // za skriptu koja šalje podsetnik
 export const forgot = mail => sendPasswordResetEmail(auth, mail);
 
 // ops: { 'i/<id>' ili 'e/<id>': polja, ili null za brisanje }. Bez interneta čekaju u telefonu.
@@ -38,15 +37,14 @@ export function push(ops, onError) {
 let stop = null;
 export function watch(onData, onError) {
   stop?.();
-  const got = {}, info = {}; let timer, extra = {};
+  const got = {}, info = {}; let timer;
   const off = Object.entries(COL).map(([k, name]) => onSnapshot(collection(db, 'kafici', 'azimut', name), { includeMetadataChanges: true }, s => {
-    // Zapisi čiji id počinje sa „_“ su podešavanja, a ne troškovi.
-    if (k === 'i') extra = Object.fromEntries(s.docs.filter(d => d.id[0] === '_').map(d => [d.id, d.data()]));
+    // Zapisi čiji id počinje sa „_“ su ostali od starog podsetnika i nisu troškovi.
     got[k] = s.docs.filter(d => d.id[0] !== '_').map(d => [`${k}/${d.id}`, d.data()]); info[k] = s.metadata;
     // Obe zbirke se menjaju zajedno, pa se kratko sačeka i druga.
     clearTimeout(timer);
     if (got.i && got.e) timer = setTimeout(() => onData(Object.fromEntries([...got.i, ...got.e]), {
-      server: !info.i.fromCache && !info.e.fromCache, pending: info.i.hasPendingWrites || info.e.hasPendingWrites, extra }), 30);
+      server: !info.i.fromCache && !info.e.fromCache, pending: info.i.hasPendingWrites || info.e.hasPendingWrites }), 30);
   }, onError));
   stop = () => { clearTimeout(timer); off.forEach(f => f()); stop = null; };
 }

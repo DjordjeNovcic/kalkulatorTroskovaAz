@@ -135,7 +135,7 @@ async function backup() {
 }
 
 function monthView() {
-  return [backupNotice(), speakBtn(), chartCard(false), ...groupsView()].filter(Boolean);
+  return [backupNotice(), chartCard(false), ...groupsView()].filter(Boolean);
 }
 function groupsView() {
   return GROUPS.map(G => {
@@ -204,72 +204,6 @@ function grip(it, g) {
     raf = requestAnimationFrame(tick);
   };
   return b;
-}
-
-/* ---------- unos glasom ---------- */
-const MIC = '<svg class="mic" viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg>';
-function speakBtn() {
-  const b = el('button', { type: 'button', className: 'primary speak', onclick: () => openVoice() });
-  b.innerHTML = MIC; b.append('Reci trošak'); return b;
-}
-const Speech = window.SpeechRecognition || window.webkitSpeechRecognition;
-const apple = /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
-// Na iPhone-u mikrofon sa stranice ne radi pouzdano kad je aplikacija otvorena sa početnog ekrana; tada se diktira preko tastature.
-let micOk = !!Speech && !(apple && (navigator.standalone || matchMedia('(display-mode: standalone)').matches));
-let stopMic = () => {};
-function openVoice() {
-  let parse = null, item = '', rec = null, timer;
-  const txt = el('textarea', { id: 'voice-text', placeholder: 'Mlekara osamnaest hiljada, plaćeno', autocomplete: 'off', spellcheck: false });
-  const note = el('p', { className: 'note', role: 'status' }), out = el('div', {});
-  const mic = el('button', { type: 'button', className: 'primary speak', hidden: !micOk }); mic.style.margin = 0;
-  const label = on => { mic.innerHTML = MIC; mic.append(on ? 'Slušam… dodirni za kraj' : 'Pričaj'); mic.classList.toggle('on', on); };
-  const keys = () => { micOk = false; mic.hidden = true; note.textContent = apple
-    ? 'Dodirni polje, pa mikrofon na tastaturi. Ako reči ispadnu pogrešno, u Settings → General → Keyboard dodaj hrvatsku tastaturu (Croatian) i uključi Enable Dictation, pa diktiraj sa nje. Hrvatski diktat razume većinu srpskih reči.'
-    : 'Dodirni polje, pa mikrofon na tastaturi. Možeš i da ukucaš.'; };
-  stopMic = () => { clearTimeout(timer); const r = rec; rec = null; if (r) { r.onend = r.onerror = r.onresult = null; try { r.abort(); } catch {} } label(false); };
-  const listen = () => {
-    stopMic(); const r = rec = new Speech(); let heard = false;
-    r.lang = apple ? 'hr-HR' : 'sr-RS'; r.interimResults = true;
-    r.onresult = e => { heard = true; clearTimeout(timer); txt.value = [...e.results].map(x => x[0].transcript).join(' ').trim(); read(); };
-    r.onend = () => { stopMic(); if (!heard) note.textContent = 'Ništa se nije čulo. Probaj ponovo ili ukucaj.'; };
-    r.onerror = e => { stopMic();
-      if (e.error === 'no-speech' || e.error === 'aborted') note.textContent = 'Ništa se nije čulo. Probaj ponovo ili ukucaj.';
-      else if (e.error === 'not-allowed') { keys(); note.textContent = 'Mikrofon nije dozvoljen. Dozvoli ga u podešavanjima pregledača, ili diktiraj preko tastature.'; }
-      else if (e.error === 'network') note.textContent = 'Za mikrofon treba internet. Možeš da ukucaš.';
-      else keys(); };
-    timer = setTimeout(() => { stopMic(); keys(); }, 12000); // neki telefoni upale mikrofon, a nikad ne jave rezultat
-    note.textContent = 'Reci ko, koliko i da li je plaćeno.'; label(true);
-    try { r.start(); } catch { stopMic(); keys(); }
-  };
-  mic.onclick = () => { if (rec) { const r = rec; label(false); r.stop(); } else listen(); };
-  const read = () => { if (!parse) return; if (!txt.value.trim()) { out.replaceChildren(); return; } const r = parse(txt.value, data.items, YEAR); item = r.item || ''; form(r); };
-  function form(r) {
-    const it = data.items.find(i => i.id === item);
-    const pick = el('select', { id: 'voice-item', onchange: () => { item = pick.value; form({ ...r, amount: digits($('voice-amount')?.value || '') || r.amount }); } },
-      el('option', { value: '' }, 'Izaberi sa spiska'),
-      ...GROUPS.map(G => { const g = el('optgroup', {}, ...items(G.g).map(i => el('option', { value: i.id }, i.n))); g.label = G.t; return g; }));
-    pick.value = item;
-    const kids = [el('div', {}, el('label', { htmlFor: pick.id }, 'Za šta'), pick)];
-    const done = (msg, fn) => { sheet.close(); change(fn, msg); };
-    if (!it) kids.push(el('p', { className: 'note' }, 'Naziv nije na spisku. Izaberi ga, ili ga prvo dodaj na početnom ekranu.'));
-    else if (it.g === 'dob') {
-      if (r.on && !isDate(r.on)) kids.push(el('p', { className: 'err' }, `Datum ${showDate(r.on)} nije u ${YEAR}. Izaberi drugi.`));
-      kids.push(orderForm('voice', { a: r.amount, on: r.on ? (isDate(r.on) ? r.on : '') : orderDate(), paid: r.paid }, 'Dodaj', (a, extra) => {
-        lastDate = extra.on; done(`${it.n}: dodato ${fmt(a)}, ${showDate(extra.on)}`, () => addEntry(+extra.on.slice(5, 7) - 1, it.id, a, extra)); }));
-    } else {
-      const m = r.on && isDate(r.on) ? +r.on.slice(5, 7) - 1 : month, inp = moneyInput('voice-amount'), err = amountError(inp);
-      if (r.amount) inp.value = fmt(r.amount);
-      kids.push(el('form', { onsubmit: e => { e.preventDefault(); const a = digits(inp.value); if (!a) { err.hidden = false; inp.focus(); return; }
-        done(`${it.n}: dodato ${fmt(a)}, ${M[m].toLowerCase()}`, () => addEntry(m, it.id, a)); } },
-        el('label', { htmlFor: inp.id }, `Iznos za ${M[m].toLowerCase()} (RSD)`), el('div', { className: 'line' }, inp, el('button', { className: 'primary' }, 'Dodaj')), err));
-    }
-    out.replaceChildren(...kids);
-  }
-  txt.oninput = read;
-  open('Reci trošak', 'Proveri pre dodavanja', el('div', { className: 'voice' }, mic, el('label', { htmlFor: txt.id, hidden: true }, 'Tekst'), txt, note, out));
-  import('./voice.js').then(v => { parse = v.parseVoice; read(); }, () => { note.textContent = 'Otvaranje nije uspelo. Proveri internet i probaj ponovo.'; });
-  label(false);
-  if (micOk) listen(); else { keys(); txt.focus(); }
 }
 
 /* ---------- grafikon: 12 meseci, složeni po grupama ---------- */
@@ -449,7 +383,6 @@ function open(title, sub, ...body) {
   if (!sheet.open) sheet.showModal();
   sheet.focus(); // da pregledač ne uokviri dugme „Zatvori“
 }
-sheet.addEventListener('close', () => stopMic());
 $('sheet-close').onclick = () => sheet.close();
 sheet.onclick = e => { if (e.target === sheet) { const r = sheet.getBoundingClientRect(); if (e.clientY < r.top || e.clientY > r.bottom || e.clientX < r.left || e.clientX > r.right) sheet.close(); } };
 
@@ -537,7 +470,7 @@ let sync = null, ready = false, cloud = { server: false, pending: false };
 let fresher = {}, again; // izmene sa ovog telefona koje baza još nije vratila
 function cloudPush(ops) {
   if (!account || !Object.keys(ops).length) return;
-  for (const k in ops) if (k[2] !== '_') fresher[k] = { v: ops[k], t: Date.now() };
+  for (const k in ops) fresher[k] = { v: ops[k], t: Date.now() };
   if (ready) return sync.push(ops, cloudError);
   writeJson(QUEUE, { ...readJson(QUEUE), ...ops });
 }
@@ -595,7 +528,7 @@ function connect(u) {
   }
   let first = !account || account.uid !== u.uid;
   sync.watch((f, state) => {
-    cloud = state; if ($('remind-state')) $('remind-state').textContent = remindText(); if ($('sync-status')) $('sync-status').textContent = syncText();
+    cloud = state; if ($('sync-status')) $('sync-status').textContent = syncText();
     if (first) { if (state.server) { first = false; join(u, f); } return; }
     if (!ready) return;
     if (document.querySelector('.item.drag')) { setTimeout(() => cloudIn(f), 1500); return; }
@@ -652,54 +585,7 @@ function openProfile() {
         try { await startSync(); await sync.forgot(account.email); info.textContent = `Link za novu lozinku je poslat na ${account.email}. Ako ga nema, pogledaj i neželjenu poštu.`; }
         catch (e) { info.textContent = LOGIN_ERR[e.code] || 'Slanje nije uspelo. Proveri internet i probaj ponovo.'; }
       } }, 'Promeni lozinku'), info,
-      el('button', { type: 'button', onclick: openReminder }, 'Podsetnik mejlom'),
       el('button', { type: 'button', className: 'danger', onclick: openLogout }, 'Odjavi se')));
-}
-/* ---------- podsetnik mejlom ---------- */
-// Izbor stoji u bazi; mejl šalje skripta iz fascikle podsetnik/ na vlasnikovom Google nalogu.
-const EVERY = [[7, 'Svake nedelje'], [14, 'Na dve nedelje'], [30, 'Jednom mesečno']];
-const connected = () => Date.now() - (cloud.extra?._podsetnik_stanje?.radi || 0) < 3 * DAY;
-function remindText() {
-  const s = cloud.extra?._podsetnik_stanje;
-  if (!s?.radi) return 'Slanje još nije povezano. Potrebno je samo jednom.';
-  if (!connected()) return 'Slanje se nije javilo više od 3 dana. Poveži ga ponovo.';
-  const last = cloud.extra['_poslato_' + account.uid]?.last;
-  return last ? `Povezano. Poslednji mejl: ${showDate(last)}` : 'Slanje je povezano. Prvi mejl stiže sledećeg jutra.';
-}
-function openReminder() {
-  if (!cloud.extra) return open('Podsetnik mejlom', '', el('p', { className: 'note' }, 'Podaci sa naloga još nisu učitani. Proveri internet i probaj ponovo.'));
-  const mine = '_mejl_' + account.uid, p = cloud.extra[mine] || {}; // svako ko se prijavi ima svoj podsetnik
-  const often = el('select', { id: 'remind-every' }, el('option', { value: '0' }, 'Isključeno'), ...EVERY.map(([v, t]) => el('option', { value: String(v) }, t)));
-  often.value = p.on ? String(p.every) : p.every ? '0' : '7';
-  open('Podsetnik mejlom', 'Šta nije plaćeno i koliki su troškovi', el('form', { onsubmit: e => {
-    e.preventDefault(); const n = +often.value;
-    cloudPush({ ['i/' + mine]: { on: !!n, every: n || p.every || 7, mail: account.email }, 'i/_podsetnik': null }); // drugo je zajednički podsetnik iz starije verzije
-    if (n && !connected()) return openSetup();
-    sheet.close(); toast(n ? 'Podsetnik je sačuvan' : 'Podsetnik je isključen');
-  } }, el('div', { className: 'voice' },
-    el('div', {}, el('label', { htmlFor: often.id }, 'Koliko često'), often), el('p', {}, 'Stiže na ', el('b', {}, account.email)),
-    el('p', { id: 'remind-state', className: 'note' }, remindText()),
-    el('button', { className: 'primary' }, 'Sačuvaj'), el('button', { type: 'button', className: 'quiet', onclick: openSetup }, 'Kako se povezuje slanje'))));
-}
-function openSetup() {
-  // Kod se priprema unapred, jer telefon dozvoljava kopiranje samo odmah posle dodira.
-  let text = ''; const b = el('button', { type: 'button', className: 'primary', disabled: true, onclick: () => navigator.clipboard.writeText(text).then(() => { b.textContent = 'Kopirano'; }, () => { b.textContent = 'Kopiranje nije uspelo'; }) }, 'Kopiraj kod');
-  Promise.all([fetch('podsetnik/Kod.gs').then(r => r.ok ? r.text() : Promise.reject()), startSync()]).then(([t]) => {
-    const k = sync.key(); if (!k) throw 0;
-    text = t.replace("var KLJUC = '';", () => `var KLJUC = ${JSON.stringify(k)};`); b.disabled = false;
-  }).catch(() => { b.textContent = 'Nema interneta. Zatvori i probaj ponovo.'; });
-  open('Poveži slanje', 'Jednom za sve, može i sa telefona', el('div', { className: 'setup' },
-    el('p', { className: 'note' }, 'Mejlove šalje mala besplatna skripta sa Gmail naloga koji ti izabereš. Svakome stižu na mejl kojim se prijavljuje u aplikaciju.'),
-    el('ol', {},
-      el('li', {}, 'Kopiraj kod:', el('div', { className: 'tools' }, b)),
-      el('li', {}, 'U Safariju otvori ', el('a', { href: 'https://script.google.com/home/projects/create', target: '_blank', rel: 'noopener' }, 'script.google.com'), ' i prijavi se Gmail nalogom sa kog će mejlovi da se šalju.'),
-      el('li', {}, 'Na telefonu u meniju pored adrese izaberi „Request Desktop Website“ i okreni telefon vodoravno.'),
-      el('li', {}, 'Dodirni sam početak prvog reda, ispred reči „function“, zadrži prst i izaberi Paste. Ono što je tu već pisalo može da ostane ispod.'),
-      el('li', {}, 'Gore dodirni disketu (Save), proveri da pored piše „ukljuci“, pa dodirni Run.'),
-      el('li', {}, 'Dozvoli pristup: Review permissions → tvoj nalog → Allow. Ako piše da aplikacija nije proverena, to je zato što je skripta tvoja: Advanced → Go to…')),
-    el('p', { className: 'note' }, 'Čim se pokrene, stiže prvi mejl. Sledeći stižu ujutru, po izabranom rasporedu.'),
-    el('p', { className: 'note' }, 'Kod nikome ne šalji, jer otvara podatke aplikacije. Ako promeniš lozinku, kopiraj ga i nalepi ponovo.'),
-    el('div', { className: 'tools' }, el('button', { type: 'button', onclick: openReminder }, 'Nazad na podsetnik'))));
 }
 function openLogout() {
   open('Odjaviti se?', account.email,
