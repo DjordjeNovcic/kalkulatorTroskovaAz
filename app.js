@@ -188,8 +188,46 @@ function supplierView(it) {
         el('td', {}, iconBtn('x', `Obriši ${fmt(x.a)}, ${M[m].toLowerCase()}`, () =>
           change(() => { data.e[mk(m)][it.id] = list.filter(y => y !== x); }, `Obrisano ${fmt(x.a)}`)))))));
   }
-  return [form, el('section', {}, el('div', { className: 'sh' }, el('h2', {}, 'Sve porudžbine')), table)];
+  return [scanBox(form), form, el('section', {}, el('div', { className: 'sh' }, el('h2', {}, 'Sve porudžbine')), table)];
 }
+/* ---------- slikanje računa ---------- */
+let scanNo = 0;
+function scanBox(form) {
+  const [amt, day] = form.querySelectorAll('input');
+  const out = el('div', { className: 'scan-out', role: 'status' });
+  const buttons = [['Slikaj račun', 'scan-camera', true], ['Iz galerije', 'scan-gallery', false]].map(([label, id, cam]) => {
+    const f = el('input', { type: 'file', accept: 'image/*', hidden: true, id, onchange: () => { const x = f.files[0]; f.value = ''; if (x) read(x); } });
+    if (cam) f.setAttribute('capture', 'environment');
+    return [f, el('button', { type: 'button', onclick: () => f.click() }, label)];
+  }).flat();
+  async function read(file) {
+    const no = ++scanNo, live = () => no === scanNo && out.isConnected;
+    const say = t => { if (live()) out.replaceChildren(el('p', { className: 'note' }, t)); };
+    say('Otvaram sliku…');
+    try {
+      const { scan } = await import('./scan.js');
+      const r = await scan(file, say);
+      if (live()) show(r);
+    } catch (e) {
+      say(e.message === 'image' ? 'Ova slika ne može da se otvori. Probaj drugu.' : 'Čitanje nije uspelo. Proveri internet i probaj ponovo, ili upiši iznos ručno.');
+    }
+  }
+  function show(r) {
+    const [first, ...rest] = r.amounts, ok = r.date && isDate(r.date);
+    amt.value = first ? fmt(first) : ''; day.value = ok ? r.date : '';
+    amt.dispatchEvent(new Event('input')); // sklanja staru grešku
+    const other = r.date && !ok ? r.date.split('-').map(Number) : null;
+    out.replaceChildren(...[
+      el('div', { className: 'scan-res' }, r.thumb, el('div', {},
+        el('b', {}, !first ? 'Iznos nije pronađen. Upiši ga ručno.' : r.sure ? 'Pročitano. Proveri pre dodavanja.' : 'Nisam siguran u iznos. Uporedi sa računom.'),
+        ok ? null : el('p', { className: 'err' }, other ? `Datum na računu je ${other[2]}. ${other[1]}. ${other[0]}, a aplikacija je za ${YEAR}.` : 'Datum nije pronađen. Izaberi ga.'))),
+      rest.length ? el('p', { className: 'note' }, 'Ako iznos nije dobar, izaberi drugi sa računa:') : null,
+      rest.length ? el('div', { className: 'chips' }, ...r.amounts.map(a => el('button', { type: 'button', onclick: () => { amt.value = fmt(a); } }, fmt(a)))) : null,
+    ].filter(Boolean));
+  }
+  return el('div', { className: 'scan' }, el('div', { className: 'scan-btns' }, ...buttons), out);
+}
+
 // Ponuđeni datum: poslednji upisani, pa današnji; ako nijedan nije u izabranom mesecu, bira se ručno.
 let lastDate = '';
 function orderDate() { return [lastDate, stamp()].find(v => v.startsWith(mk(month))) || ''; }

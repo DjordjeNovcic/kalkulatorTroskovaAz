@@ -74,6 +74,10 @@ input::-webkit-date-and-time-value{text-align:left}
 .hist tbody tr:first-child th{padding-left:10px;font-weight:800}.hist .m{font-weight:800;padding-right:0}
 .hist .d{text-align:left;color:var(--soft);font-size:15px;padding-left:10px}
 .hist .icon{margin-left:auto;margin-right:-8px}
+.scan{padding-top:18px}.scan-btns{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.scan-btns button{min-height:54px;border-radius:12px;background:var(--field);border:2px solid var(--line);font-weight:700}
+.scan-res{display:flex;gap:14px;padding-top:14px}.scan-res canvas{flex:none;max-width:110px;max-height:150px;border-radius:8px;align-self:flex-start}
+.chips{display:flex;flex-wrap:wrap;gap:8px;padding-top:8px}.chips button{background:var(--field);border-radius:10px;padding:0 14px;font-weight:700}
 .tools{display:grid;gap:10px;padding-top:12px}
 .tools button{background:var(--field);border-radius:12px;font-weight:600;min-height:50px}
 .note{color:var(--soft);font-size:15px;padding-top:10px;max-width:60ch}
