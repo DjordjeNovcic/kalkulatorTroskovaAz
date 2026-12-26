@@ -1,5 +1,5 @@
 // Prvo mreža (uvek najnovija verzija), a bez interneta sačuvana kopija.
-const C = 'azimut-10', F = ['./', 'style.css', 'app.js', 'sync.js', 'voice.js', 'podsetnik/Kod.gs', 'podsetnik/appsscript.json', 'fb-1/firebase-app.js', 'fb-1/firebase-auth.js', 'fb-1/firebase-firestore.js', 'font.woff2', 'font-ext.woff2', 'manifest.webmanifest', 'azimut-180.png', 'azimut-192.png', 'azimut-512.png'];
+const C = 'azimut-11', F = ['./', 'style.css', 'app.js', 'sync.js', 'voice.js', 'podsetnik/Kod.gs', 'podsetnik/appsscript.json', 'fb-1/firebase-app.js', 'fb-1/firebase-auth.js', 'fb-1/firebase-firestore.js', 'font.woff2', 'font-ext.woff2', 'manifest.webmanifest', 'azimut-180.png', 'azimut-192.png', 'azimut-512.png'];
 self.addEventListener('install', e => { self.skipWaiting(); e.waitUntil(caches.open(C).then(c => c.addAll(F))); });
 self.addEventListener('activate', e => e.waitUntil(caches.keys().then(k => Promise.all(k.filter(x => x.startsWith('azimut-') && x !== C).map(x => caches.delete(x)))).then(() => clients.claim())));
 self.addEventListener('fetch', e => {

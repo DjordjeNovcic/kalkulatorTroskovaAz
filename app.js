@@ -663,23 +663,21 @@ function remindText() {
   const s = cloud.extra?._podsetnik_stanje;
   if (!s?.radi) return 'Slanje još nije povezano. Potrebno je samo jednom.';
   if (!connected()) return 'Slanje se nije javilo više od 3 dana. Poveži ga ponovo.';
-  return s.last ? `Povezano. Poslednji mejl: ${showDate(s.last)}` : 'Povezano. Prvi mejl stiže sledećeg jutra.';
+  const last = cloud.extra['_poslato_' + account.uid]?.last;
+  return last ? `Povezano. Poslednji mejl: ${showDate(last)}` : 'Slanje je povezano. Prvi mejl stiže sledećeg jutra.';
 }
 function openReminder() {
   if (!cloud.extra) return open('Podsetnik mejlom', '', el('p', { className: 'note' }, 'Podaci sa naloga još nisu učitani. Proveri internet i probaj ponovo.'));
-  const p = cloud.extra._podsetnik || {};
+  const mine = '_mejl_' + account.uid, p = cloud.extra[mine] || {}; // svako ko se prijavi ima svoj podsetnik
   const often = el('select', { id: 'remind-every' }, el('option', { value: '0' }, 'Isključeno'), ...EVERY.map(([v, t]) => el('option', { value: String(v) }, t)));
-  often.value = p.on ? String(p.every) : p.mail ? '0' : '7';
-  const mail = el('input', { type: 'email', id: 'remind-mail', value: p.mail || account.email, autocapitalize: 'none', spellcheck: false });
-  const err = el('p', { className: 'err', hidden: true, role: 'alert' }, 'Mejl nije dobro upisan.'); mail.oninput = () => err.hidden = true;
-  open('Podsetnik mejlom', 'Šta nije plaćeno i koliki su troškovi', el('form', { noValidate: true, onsubmit: e => {
-    e.preventDefault(); const to = mail.value.trim(), n = +often.value;
-    if (!/^[^\s@,;]+@[^\s@,;]+\.[^\s@,;]+$/.test(to)) { err.hidden = false; mail.focus(); return; }
-    cloudPush({ 'i/_podsetnik': { on: !!n, every: n || p.every || 7, mail: to } });
+  often.value = p.on ? String(p.every) : p.every ? '0' : '7';
+  open('Podsetnik mejlom', 'Šta nije plaćeno i koliki su troškovi', el('form', { onsubmit: e => {
+    e.preventDefault(); const n = +often.value;
+    cloudPush({ ['i/' + mine]: { on: !!n, every: n || p.every || 7, mail: account.email }, 'i/_podsetnik': null }); // drugo je zajednički podsetnik iz starije verzije
     if (n && !connected()) return openSetup();
     sheet.close(); toast(n ? 'Podsetnik je sačuvan' : 'Podsetnik je isključen');
   } }, el('div', { className: 'voice' },
-    el('div', {}, el('label', { htmlFor: often.id }, 'Koliko često'), often), el('div', {}, el('label', { htmlFor: mail.id }, 'Na mejl'), mail), err,
+    el('div', {}, el('label', { htmlFor: often.id }, 'Koliko često'), often), el('p', {}, 'Stiže na ', el('b', {}, account.email)),
     el('p', { id: 'remind-state', className: 'note' }, remindText()),
     el('button', { className: 'primary' }, 'Sačuvaj'), el('button', { type: 'button', className: 'quiet', onclick: openSetup }, 'Kako se povezuje slanje'))));
 }
@@ -690,7 +688,7 @@ function openSetup() {
     return el('div', { className: 'tools' }, b);
   };
   open('Poveži slanje', 'Jednom, najlakše na računaru', el('div', { className: 'setup' },
-    el('p', { className: 'note' }, 'Mejl šalje mala skripta na tvom Google nalogu. Besplatna je i nema lozinki u njoj. Izbor je sačuvan.'),
+    el('p', { className: 'note' }, 'Ovo radi samo vlasnik Firebase projekta, jednom za sve. Mejlove šalje mala besplatna skripta sa tog Google naloga, a svakome stižu na mejl kojim se prijavljuje u aplikaciju.'),
     el('ol', {},
       el('li', {}, 'Otvori ', el('a', { href: 'https://script.google.com/home/projects/create', target: '_blank', rel: 'noopener' }, 'script.google.com'), ' sa istim Google nalogom na kom ti je Firebase.'),
       el('li', {}, 'Obriši sve iz Code.gs i nalepi ovo:', copy('podsetnik/Kod.gs', 'Kopiraj kod')),

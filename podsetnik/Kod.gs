@@ -1,5 +1,5 @@
 // Azimut: podsetnik mejlom. Radi na tvom Google nalogu (script.google.com), bez lozinki u kodu.
-// Koliko često i na koji mejl bira se u aplikaciji: Moj profil → Podsetnik mejlom.
+// Svako u aplikaciji bira koliko često: Moj profil → Podsetnik mejlom. Stiže na mejl kojim se prijavljuje.
 // Jednom pokreni funkciju „ukljuci“. Posle toga se provera radi sama, svakog jutra.
 var PROJEKAT = 'azimut-troskovi';
 var ADRESA = 'https://djordjenovcic.github.io/kalkulatorTroskovaAz/';
@@ -7,15 +7,19 @@ var BAZA = 'https://firestore.googleapis.com/v1/projects/' + PROJEKAT + '/databa
 var ZONA = 'Europe/Belgrade';
 
 function ukljuci() {
-  var p = citaj('stavke/_podsetnik'); // prvo provera da baza može da se pročita
+  var ljudi = primaoci(); // prvo provera da baza može da se pročita
   ScriptApp.getProjectTriggers().forEach(function (t) { if (t.getHandlerFunction() === 'svakoJutro') ScriptApp.deleteTrigger(t); });
   ScriptApp.newTrigger('svakoJutro').timeBased().everyDays(1).atHour(8).inTimezone(ZONA).create();
-  if (p && p.on) posalji(p, danas()); else upisi({ radi: Date.now() });
-  Logger.log(p && p.on ? 'Gotovo. Prvi podsetnik je poslat na ' + p.mail : 'Povezano. Sada u aplikaciji uključi podsetnik: Moj profil → Podsetnik mejlom.');
+  posalji(ljudi, danas());
+  Logger.log(ljudi.length ? 'Gotovo. Prvi podsetnik je poslat na: ' + ljudi.map(function (p) { return p.mail; }).join(', ') : 'Povezano. Sada u aplikaciji uključi podsetnik: Moj profil → Podsetnik mejlom.');
 }
 function svakoJutro() {
-  var p = citaj('stavke/_podsetnik'), s = citaj('stavke/_podsetnik_stanje') || {}, d = danas();
-  if (p && p.on && (!s.last || sledeci(s.last, p.every) <= d)) posalji(p, d); else upisi({ radi: Date.now() });
+  var d = danas();
+  posalji(primaoci().filter(function (p) { var s = citaj('stavke/_poslato_' + p.uid); return !s || !s.last || sledeci(s.last, p.every) <= d; }), d);
+}
+// Svako ko je u aplikaciji uključio podsetnik; mejl je onaj kojim se prijavljuje.
+function primaoci() {
+  return sve('stavke').filter(function (x) { return x.id.indexOf('_mejl_') === 0 && x.on; }).map(function (x) { return { uid: x.id.slice(6), mail: x.mail, every: x.every }; });
 }
 
 function danas() { return Utilities.formatDate(new Date(), ZONA, 'yyyy-MM-dd'); }
@@ -28,11 +32,20 @@ function sledeci(dan, koliko) { // 7 i 14 su dani, 30 znači isti datum sledeće
 function rsd(n) { return String(Math.round(n)).replace(/\B(?=(\d{3})+(?!\d))/g, '.') + ' RSD'; }
 function cist(s) { return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;'); }
 
-function posalji(p, d) {
-  if (!/^[^\s@,;]+@[^\s@,;]+\.[^\s@,;]+$/.test(p.mail || '')) throw new Error('Mejl za podsetnik nije dobro upisan u aplikaciji.');
-  var m = sastavi(sve('stavke'), sve('unosi'), d);
-  MailApp.sendEmail({ to: p.mail, subject: m.naslov, body: m.tekst, htmlBody: m.html, name: 'Azimut troškovi' });
-  upisi({ radi: Date.now(), last: d });
+function posalji(ljudi, d) {
+  var greske = [];
+  if (ljudi.length) {
+    var m = sastavi(sve('stavke'), sve('unosi'), d);
+    ljudi.forEach(function (p) { // greška kod jednog ne sme da zaustavi ostale
+      try {
+        if (!/^[^\s@,;]+@[^\s@,;]+\.[^\s@,;]+$/.test(p.mail || '')) throw new Error('mejl nije ispravan');
+        MailApp.sendEmail({ to: p.mail, subject: m.naslov, body: m.tekst, htmlBody: m.html, name: 'Azimut troškovi' });
+        upisi('_poslato_' + p.uid, { last: d });
+      } catch (e) { greske.push(p.mail + ': ' + e.message); }
+    });
+  }
+  upisi('_podsetnik_stanje', { radi: Date.now() });
+  if (greske.length) throw new Error('Nije poslato. ' + greske.join('; '));
 }
 function sastavi(stavke, unosi, d) {
   var ime = {}, vrsta = {}, zbir = { dob: 0, fix: 0, 'var': 0 }, mesec = d.slice(0, 7);
@@ -73,9 +86,9 @@ function citaj(put) { var d = zovi(BAZA + put); return d && polja(d); }
 function sve(zbirka) {
   var out = [], t = '';
   do { var r = zovi(BAZA + zbirka + '?pageSize=300' + (t ? '&pageToken=' + encodeURIComponent(t) : '')) || {}; out = out.concat((r.documents || []).map(polja)); t = r.nextPageToken; } while (t);
-  return out.filter(function (x) { return x.id.charAt(0) !== '_'; });
+  return out;
 }
-function upisi(o) {
+function upisi(id, o) {
   var f = {}, k; for (k in o) f[k] = typeof o[k] === 'number' ? { integerValue: String(o[k]) } : { stringValue: o[k] };
-  zovi(BAZA + 'stavke/_podsetnik_stanje?' + Object.keys(o).map(function (x) { return 'updateMask.fieldPaths=' + x; }).join('&'), { method: 'patch', contentType: 'application/json', payload: JSON.stringify({ fields: f }) });
+  zovi(BAZA + 'stavke/' + id + '?' + Object.keys(o).map(function (x) { return 'updateMask.fieldPaths=' + x; }).join('&'), { method: 'patch', contentType: 'application/json', payload: JSON.stringify({ fields: f }) });
 }
