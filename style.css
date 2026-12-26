@@ -141,6 +141,7 @@ input:focus{outline:0;border-color:var(--brand);box-shadow:0 0 0 3px light-dark(
 
 /* prozor */
 dialog{border:0;padding:18px 16px calc(16px + env(safe-area-inset-bottom));background:var(--card);color:var(--ink);width:100%;max-width:480px;max-height:calc(100dvh - 40px);overflow-y:auto;margin:auto auto 0;border-radius:16px 16px 0 0;box-shadow:0 -8px 40px #0003;transform:translateY(calc(-1*var(--kb,0px)))}
+dialog:focus{outline:0}
 dialog::backdrop{background:light-dark(#1a1f3680,#000a)}
 @media(min-width:700px){dialog{margin:auto;border-radius:16px}}
 .head{display:flex;justify-content:space-between;align-items:flex-start;gap:12px}
@@ -160,4 +161,5 @@ dialog::backdrop{background:light-dark(#1a1f3680,#000a)}
 #gate img{width:64px;height:64px;border-radius:15px;margin-bottom:96px;box-shadow:0 6px 20px #0003}
 #gate h1{font-size:26px;line-height:1.2;letter-spacing:-.03em}
 #gate form{display:grid;padding-top:2px}#gate label{padding-top:12px}#gate .primary{margin-top:8px}#gate .err{min-height:28px}#gate .quiet{text-align:left;padding:0}
+.secret{position:relative}.secret input{padding-right:76px}.see{position:absolute;right:2px;top:1px;color:var(--link);font-weight:600;padding:0 12px}
 #gate code{background:var(--tint);border:1px solid var(--line);border-radius:8px;padding:12px;font-size:15px;overflow-wrap:anywhere;user-select:all;-webkit-user-select:all}

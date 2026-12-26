@@ -426,6 +426,7 @@ function open(title, sub, ...body) {
   $('sheet-title').textContent = title; $('sheet-sub').textContent = sub;
   $('sheet-body').replaceChildren(...body);
   if (!sheet.open) sheet.showModal();
+  sheet.focus(); // da pregledač ne uokviri dugme „Zatvori“
 }
 $('sheet-close').onclick = () => sheet.close();
 sheet.onclick = e => { if (e.target === sheet) { const r = sheet.getBoundingClientRect(); if (e.clientY < r.top || e.clientY > r.bottom || e.clientX < r.left || e.clientX > r.right) sheet.close(); } };
@@ -509,7 +510,7 @@ async function restore(f) {
 
 /* ---------- nalog ---------- */
 // ACC: ovaj telefon je povezan sa nalogom. QUEUE: izmene koje još nisu predate bazi.
-const ACC = 'azimut-nalog', QUEUE = 'azimut-red', SKIP = 'azimut-bez-prijave';
+const ACC = 'azimut-nalog', QUEUE = 'azimut-red', SKIP = 'azimut-bez-prijave', MAIL = 'azimut-mejl';
 let sync = null, ready = false, cloud = { server: false, pending: false };
 function cloudPush(ops) {
   if (!account || !Object.keys(ops).length) return;
@@ -531,15 +532,18 @@ const LOGIN_ERR = { 'auth/invalid-email': 'Mejl nije dobro upisan.', 'auth/netwo
   'auth/too-many-requests': 'Previše pokušaja. Sačekaj nekoliko minuta.', 'auth/user-disabled': 'Ovaj nalog je isključen.',
   'auth/operation-not-allowed': 'U Firebase-u još nije uključena prijava Email/Password.', 'auth/configuration-not-found': 'U Firebase-u još nije uključena prijava Email/Password.' };
 function showLogin(note) {
-  const mail = el('input', { type: 'email', id: 'login-email', autocomplete: 'username', autocapitalize: 'none', spellcheck: false });
-  const pass = el('input', { type: 'password', id: 'login-pass', autocomplete: 'current-password' });
+  const mail = el('input', { type: 'email', id: 'login-email', name: 'email', value: readJson(MAIL) || '', autocomplete: 'username', autocapitalize: 'none', spellcheck: false });
+  const pass = el('input', { type: 'password', id: 'login-pass', name: 'password', autocomplete: 'current-password', autocapitalize: 'none', spellcheck: false });
+  const see = el('button', { type: 'button', className: 'see', ariaLabel: 'Vidi lozinku', onclick: () => {
+    const on = pass.type === 'password'; pass.type = on ? 'text' : 'password'; see.textContent = on ? 'Sakrij' : 'Vidi'; see.ariaLabel = on ? 'Sakrij lozinku' : 'Vidi lozinku'; pass.focus(); } }, 'Vidi');
   const msg = el('p', { className: 'err', role: 'alert' }, note || ''), btn = el('button', { className: 'primary' }, 'Prijavi se');
   const run = async f => { msg.textContent = ''; btn.disabled = true; try { await startSync(); await f(); } catch (e) { msg.textContent = LOGIN_ERR[e.code] || (e.code ? 'Mejl ili lozinka nisu tačni.' : 'Nema interneta. Proveri vezu i probaj ponovo.'); } btn.disabled = false; };
   gate(el('h1', {}, 'Azimut troškovi'),
     el('form', { noValidate: true, onsubmit: e => { e.preventDefault();
       if (!mail.value.trim() || !pass.value) { msg.textContent = 'Upiši mejl i lozinku.'; return; }
-      run(() => sync.login(mail.value.trim(), pass.value)); } },
-      el('label', { htmlFor: mail.id }, 'Mejl'), mail, el('label', { htmlFor: pass.id }, 'Lozinka'), pass, msg, btn),
+      pass.type = 'password'; see.textContent = 'Vidi'; see.ariaLabel = 'Vidi lozinku';
+      run(async () => { await sync.login(mail.value.trim(), pass.value); writeJson(MAIL, mail.value.trim()); }); } },
+      el('label', { htmlFor: mail.id }, 'Mejl'), mail, el('label', { htmlFor: pass.id }, 'Lozinka'), el('div', { className: 'secret' }, pass, see), msg, btn),
     el('button', { type: 'button', className: 'quiet', onclick: () => {
       if (!mail.value.trim()) { msg.textContent = 'Prvo upiši mejl, pa ponovo dodirni „Zaboravljena lozinka“.'; mail.focus(); return; }
       run(async () => { await sync.forgot(mail.value.trim()); msg.textContent = 'Ako nalog postoji, na mejl je stigao link za novu lozinku.'; }); } }, 'Zaboravljena lozinka'),
@@ -555,12 +559,16 @@ function noAccess() {
 }
 let who = null, starting = null;
 function startSync() {
-  return starting ||= import('./sync.js').then(s => { sync = s; s.user(u => { who = u; if (u) connect(u); else if (account) showLogin('Prijava je istekla. Prijavi se ponovo.'); }); })
+  return starting ||= import('./sync.js').then(s => { sync = s; s.user(u => { who = u; if (u) connect(u); else if (!$('login-email') && (account || !$('gate').hidden)) showLogin(account ? 'Prijava je istekla. Prijavi se ponovo.' : ''); }); })
     .catch(e => { starting = null; throw e; });
 }
 function connect(u) {
   if (account && account.uid === u.uid) { ready = true; const q = readJson(QUEUE); if (q) { sync.push(q, cloudError); writeJson(QUEUE, null); } gate(); }
-  else gate(el('h1', {}, 'Učitavam podatke…'));
+  else {
+    const slow = el('div', { className: 'tools', hidden: true }, el('p', { className: 'note' }, 'Traje duže nego obično. Proveri internet.'),
+      el('button', { type: 'button', onclick: () => location.reload() }, 'Probaj ponovo'), el('button', { type: 'button', onclick: doLogout }, 'Odjavi se'));
+    gate(el('h1', {}, 'Učitavam podatke…'), slow); setTimeout(() => { slow.hidden = false; }, 8000);
+  }
   let first = !account || account.uid !== u.uid;
   sync.watch((f, state) => {
     cloud = state; if ($('sync-status')) $('sync-status').textContent = syncText();
@@ -627,5 +635,8 @@ if (history.state?.sup) { supId = history.state.sup; view = 'dobavljac'; }
 render();
 if (self === top) { navigator.storage?.persist?.(); navigator.serviceWorker?.register('sw.js').catch(() => {}); }
 if (account) startSync().catch(() => {}); // bez interneta radi sa poslednjim podacima
-else if (!(readJson(SKIP) && hasLocal())) { showLogin(); startSync().catch(() => {}); }
+else if (!(readJson(SKIP) && hasLocal())) { // dok se ne proveri da li je telefon već prijavljen, ne prikazuje formu
+  gate(el('h1', {}, 'Azimut troškovi'), el('p', { role: 'status' }, 'Otvaram…'));
+  startSync().catch(() => showLogin());
+}
 }
